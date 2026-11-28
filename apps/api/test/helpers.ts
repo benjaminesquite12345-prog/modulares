@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import os from 'node:os';
+import path from 'node:path';
 import pg from 'pg';
 import request from 'supertest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -17,6 +19,8 @@ export async function startApp(): Promise<{ app: NestExpressApplication; mail: M
     CODE_SECRET: 'test-code-secret-that-is-long-enough-12345',
     MAIL_TRANSPORT: 'memory',
     WEB_ORIGIN: 'http://localhost:3000',
+    STORAGE_DRIVER: 'local',
+    STORAGE_LOCAL_ROOT: path.join(os.tmpdir(), `modulares-test-${process.pid}`),
   });
   const app = await createApp(cfg);
   await app.init();

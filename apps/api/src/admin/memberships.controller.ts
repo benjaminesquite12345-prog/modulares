@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { approveMembershipSchema, MEMBERSHIP_STATUSES, reasonSchema } from '@modulares/contracts';
+import { approveMembershipSchema, changeRoleSchema, MEMBERSHIP_STATUSES, reasonSchema } from '@modulares/contracts';
 import { PERMISSIONS } from '@modulares/permissions';
 import { Auth, RequirePermissions } from '../common/decorators';
 import { clientMeta, type AuthContext } from '../common/request';
@@ -32,5 +32,40 @@ export class MembershipsController {
   @RequirePermissions(PERMISSIONS.USERS_APPROVE)
   async reject(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Req() req: Request) {
     await this.memberships.reject(a, id, parse(reasonSchema, body ?? {}).reason, clientMeta(req));
+  }
+
+  @Post(':id/block')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  async block(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Req() req: Request) {
+    await this.memberships.setStatus(a, id, 'BLOCKED', parse(reasonSchema, body ?? {}).reason, clientMeta(req));
+  }
+
+  @Post(':id/deactivate')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  async deactivate(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Req() req: Request) {
+    await this.memberships.setStatus(a, id, 'DEACTIVATED', parse(reasonSchema, body ?? {}).reason, clientMeta(req));
+  }
+
+  @Post(':id/reactivate')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  async reactivate(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Req() req: Request) {
+    await this.memberships.setStatus(a, id, 'ACTIVE', parse(reasonSchema, body ?? {}).reason, clientMeta(req));
+  }
+
+  @Post(':id/role')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.USERS_MANAGE)
+  async changeRole(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Req() req: Request) {
+    await this.memberships.changeRole(a, id, parse(changeRoleSchema, body).role, clientMeta(req));
+  }
+
+  @Post(':id/reset-access')
+  @HttpCode(204)
+  @RequirePermissions(PERMISSIONS.USERS_RESET_ACCESS)
+  async resetAccess(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    await this.memberships.resetAccess(a, id, clientMeta(req));
   }
 }

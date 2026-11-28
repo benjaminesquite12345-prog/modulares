@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 1 — Parte 3: gestión de usuarios, auditoría, empresa y archivos (28/11/2026)
+
+- Administración de miembros: bloquear, desactivar, reactivar, cambiar rol y restablecer acceso. Bloquear o desactivar cierra las sesiones al instante.
+- Salvaguardas: nadie puede bloquearse ni quitarse el rol de administrador a sí mismo; la empresa siempre conserva un administrador activo.
+- Consulta del registro de auditoría (solo Administrador principal, solo su empresa), con filtro por acción y paginación.
+- Configuración básica de la empresa: nombre comercial, idioma, zona horaria, formato de fecha y moneda, auditada con valores antes y después.
+- Archivos: subida de PNG, JPEG, WEBP y PDF hasta 20 MB, comprobando el contenido real; clave de almacenamiento no predecible; checksum SHA-256; URL temporal de 5 minutos emitida solo tras validar empresa y permiso; archivar y recuperar sin borrado.
+- Adaptadores de almacenamiento: disco local (probado) y S3/MinIO (implementado, pendiente de validar con el proveedor real).
+- 11 pruebas de integración nuevas (26 en total en la API).
+
 ## Fase 1 — Parte 2: registro, aprobación, login con código y recuperación (28/11/2026)
 
 - API NestJS (`apps/api`) con prefijo `/api`, Helmet, límite de frecuencia y protección CSRF.

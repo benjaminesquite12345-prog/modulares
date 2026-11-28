@@ -61,3 +61,10 @@ Toda petición que modifica datos debe enviar la cabecera `x-modulares-csrf: 1`.
 | POST | /api/auth/forgot-password · /api/auth/reset-password | Público |
 | GET | /api/admin/memberships?status=PENDING | `users.read` |
 | POST | /api/admin/memberships/:id/approve · /reject | `users.approve` |
+| POST | /api/admin/memberships/:id/block · /deactivate · /reactivate · /role | `users.manage` |
+| POST | /api/admin/memberships/:id/reset-access | `users.reset_access` |
+| GET | /api/admin/audit?limit=&before=&action= | `audit.read` |
+| GET · PATCH | /api/company/settings | `company.settings.read` · `company.settings.update` |
+| POST | /api/files (multipart, campo `file`) | `files.upload` |
+| GET | /api/files/:id · /api/files/:id/url | `files.read` |
+| POST | /api/files/:id/archive · /restore | quien lo subió o administrador · administrador |

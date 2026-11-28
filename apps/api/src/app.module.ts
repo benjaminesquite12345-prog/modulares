@@ -14,6 +14,26 @@ import { AuthGuard } from './identity/auth.guard';
 import { MembershipsService } from './admin/memberships.service';
 import { MembershipsController } from './admin/memberships.controller';
 import { HealthController } from './health.controller';
+import { AuditController } from './audit/audit.controller';
+import { CompanyController } from './company/company.controller';
+import { FilesController } from './files/files.controller';
+import { FilesService, STORAGE } from './files/files.service';
+import { LocalStorage, S3Storage } from './files/storage';
+
+function storageFor(cfg: AppConfig) {
+  if (cfg.STORAGE_DRIVER === 's3') {
+    if (!cfg.S3_BUCKET || !cfg.S3_ACCESS_KEY || !cfg.S3_SECRET_KEY) {
+      throw new Error('Configuración S3 incompleta: S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY');
+    }
+    return new S3Storage(cfg.S3_BUCKET, {
+      endpoint: cfg.S3_ENDPOINT,
+      region: cfg.S3_REGION,
+      accessKeyId: cfg.S3_ACCESS_KEY,
+      secretAccessKey: cfg.S3_SECRET_KEY,
+    });
+  }
+  return new LocalStorage(cfg.STORAGE_LOCAL_ROOT, cfg.FILE_URL_SECRET ?? cfg.CODE_SECRET, cfg.WEB_ORIGIN);
+}
 
 export function buildAppModule(cfg: AppConfig) {
   @Module({
@@ -26,13 +46,15 @@ export function buildAppModule(cfg: AppConfig) {
         skipIf: () => cfg.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on',
       }),
     ],
-    controllers: [HealthController, AuthController, MembershipsController],
+    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController],
     providers: [
       AuditService,
       MailService,
       TokensService,
       AuthService,
       MembershipsService,
+      FilesService,
+      { provide: STORAGE, useValue: storageFor(cfg) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: AuthGuard },
     ],

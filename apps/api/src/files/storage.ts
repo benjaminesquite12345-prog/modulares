@@ -1,0 +1,117 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+/**
+ * Adaptador de almacenamiento de objetos. Los binarios nunca se guardan en
+ * PostgreSQL; la base de datos solo guarda metadatos y la clave.
+ */
+export interface StorageAdapter {
+  readonly provider: 'local' | 's3';
+  put(key: string, body: Buffer, mimeType: string): Promise<void>;
+  /** URL temporal de descarga. Solo se llama tras validar permisos. */
+  signedUrl(key: string, opts: { expiresInSeconds: number; fileName: string; mimeType: string }): Promise<string>;
+}
+
+/** Disco local para desarrollo y pruebas: URL firmada con HMAC servida por la propia API. */
+export class LocalStorage implements StorageAdapter {
+  readonly provider = 'local' as const;
+  constructor(
+    private readonly root: string,
+    private readonly secret: string,
+    private readonly publicBase: string,
+  ) {}
+
+  private resolve(key: string): string {
+    const p = path.resolve(this.root, key);
+    if (!p.startsWith(path.resolve(this.root) + path.sep)) throw new Error('Clave de almacenamiento no válida');
+    return p;
+  }
+
+  async put(key: string, body: Buffer): Promise<void> {
+    const p = this.resolve(key);
+    await mkdir(path.dirname(p), { recursive: true });
+    await writeFile(p, body, { flag: 'wx' });
+  }
+
+  read(key: string): Promise<Buffer> {
+    return readFile(this.resolve(key));
+  }
+
+  async signedUrl(key: string, opts: { expiresInSeconds: number; fileName: string; mimeType: string }): Promise<string> {
+    const exp = Math.floor(Date.now() / 1000) + opts.expiresInSeconds;
+    const payload = Buffer.from(JSON.stringify({ k: key, e: exp, n: opts.fileName, m: opts.mimeType })).toString('base64url');
+    return `${this.publicBase}/api/files/content/${payload}.${this.sign(payload)}`;
+  }
+
+  verify(token: string): { key: string; fileName: string; mimeType: string } | null {
+    const [payload, sig] = token.split('.');
+    if (!payload || !sig) return null;
+    const expected = Buffer.from(this.sign(payload));
+    const got = Buffer.from(sig);
+    if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
+    try {
+      const d = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { k: string; e: number; n: string; m: string };
+      if (d.e < Math.floor(Date.now() / 1000)) return null;
+      return { key: d.k, fileName: d.n, mimeType: d.m };
+    } catch {
+      return null;
+    }
+  }
+
+  private sign(payload: string): string {
+    return createHmac('sha256', this.secret).update(`file:${payload}`).digest('base64url');
+  }
+}
+
+/** S3 o compatible (MinIO en local). Pendiente de validar contra el proveedor de producción (Q-3). */
+export class S3Storage implements StorageAdapter {
+  readonly provider = 's3' as const;
+  private readonly client: S3Client;
+  constructor(
+    private readonly bucket: string,
+    opts: { endpoint?: string; region: string; accessKeyId: string; secretAccessKey: string },
+  ) {
+    this.client = new S3Client({
+      region: opts.region,
+      endpoint: opts.endpoint,
+      forcePathStyle: Boolean(opts.endpoint),
+      credentials: { accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey },
+    });
+  }
+
+  async put(key: string, body: Buffer, mimeType: string): Promise<void> {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: mimeType }));
+  }
+
+  signedUrl(key: string, opts: { expiresInSeconds: number; fileName: string; mimeType: string }): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentType: opts.mimeType,
+        ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(opts.fileName)}`,
+      }),
+      { expiresIn: opts.expiresInSeconds },
+    );
+  }
+}
+
+/** Detecta el tipo real por los primeros bytes; no se confía en lo que declara el navegador. */
+export function sniffMime(buf: Buffer): string | null {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  if (buf.length >= 5 && buf.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  return null;
+}
+
+export const EXTENSIONS: Record<string, string[]> = {
+  'image/png': ['.png'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
+};
