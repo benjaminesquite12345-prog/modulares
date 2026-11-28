@@ -1,5 +1,17 @@
 # Changelog
 
+## Fase 1 — Parte 4: interfaz web en español e inglés (28/11/2026)
+
+- Aplicación Next.js (`apps/web`) que comparte origen con la API (`/api`), así que las cookies de sesión son de primera parte.
+- Pantallas: iniciar sesión, código por correo, registro, confirmación de correo, recuperar y restablecer contraseña.
+- Menú según el rol. Las secciones de fases futuras aparecen marcadas «Fase N» y muestran «Disponible en la Fase N», sin datos ni botones simulados.
+- Administración: usuarios (pendientes, activos, bloqueados, desactivados, rechazados) con aprobar, rechazar, bloquear, desactivar, reactivar, cambiar rol y restablecer acceso; auditoría con nombres legibles y filtro; configuración de empresa.
+- Español e inglés con selector en todas las pantallas; la preferencia se recuerda.
+- Aviso visible cuando la empresa es de demostración.
+- Adaptable a teléfono, tablet y escritorio; etiquetas, foco visible y navegación por teclado.
+- API: correo en modo archivo para desarrollo sin Docker; `isDemo` en la sesión; la confirmación de correo queda en la auditoría de la empresa.
+- Capturas de pantalla en `docs/fases/fase-1/capturas/`.
+
 ## Fase 1 — Parte 3: gestión de usuarios, auditoría, empresa y archivos (28/11/2026)
 
 - Administración de miembros: bloquear, desactivar, reactivar, cambiar rol y restablecer acceso. Bloquear o desactivar cierra las sesiones al instante.

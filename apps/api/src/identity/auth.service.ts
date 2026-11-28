@@ -151,10 +151,14 @@ export class AuthService {
       if (!row) throw Errors.invalidToken();
       await tx.update(emailVerificationTokens).set({ usedAt: new Date() }).where(eq(emailVerificationTokens.id, row.id));
       await tx.update(users).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, row.userId));
-      await this.audit.record(
-        { companyId: null, actorId: row.userId, action: 'user.email_verified', entityType: 'user', entityId: row.userId, ...meta },
-        tx,
-      );
+      // Se registra en cada empresa a la que pidió acceso, para que su administrador lo vea.
+      const ms = await tx.select({ companyId: companyMemberships.companyId }).from(companyMemberships).where(eq(companyMemberships.userId, row.userId));
+      for (const m of ms.length ? ms : [{ companyId: null }]) {
+        await this.audit.record(
+          { companyId: m.companyId, actorId: row.userId, action: 'user.email_verified', entityType: 'user', entityId: row.userId, ...meta },
+          tx,
+        );
+      }
     });
   }
 
@@ -400,7 +404,7 @@ export class AuthService {
   async me(userId: string, membershipId: string, role: RoleCode, perms: PermissionCode[]): Promise<MeResponse> {
     return withSystem(this.db, async (tx) => {
       const [row] = await tx
-        .select({ user: users, companyId: companies.id, companyName: companies.tradeName })
+        .select({ user: users, companyId: companies.id, companyName: companies.tradeName, isDemo: companies.isDemo })
         .from(companyMemberships)
         .innerJoin(users, eq(users.id, companyMemberships.userId))
         .innerJoin(companies, eq(companies.id, companyMemberships.companyId))
@@ -414,7 +418,7 @@ export class AuthService {
           email: row.user.email,
           locale: row.user.locale === 'en' ? 'en' : 'es',
         },
-        membership: { id: membershipId, companyId: row.companyId, companyName: row.companyName, role },
+        membership: { id: membershipId, companyId: row.companyId, companyName: row.companyName, isDemo: row.isDemo, role },
         permissions: perms,
       };
     });

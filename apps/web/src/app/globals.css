@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand-50: #eef6f6;
+  --color-brand-100: #d5eaea;
+  --color-brand-500: #1f7a7a;
+  --color-brand-600: #176565;
+  --color-brand-700: #124f4f;
+  --color-ink: #17202a;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+html { color: var(--color-ink); background: #f5f6f8; }
+:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }

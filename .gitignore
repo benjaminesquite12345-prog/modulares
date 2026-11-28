@@ -12,3 +12,6 @@ test-results/
 *.log
 next-env.d.ts
 *.tsbuildinfo
+mail-local/
+.next/
+mail-local/

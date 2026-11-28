@@ -9,7 +9,9 @@ const schema = z.object({
   /** Secreto para el HMAC de los códigos por email (mínimo 32 caracteres). */
   CODE_SECRET: z.string().min(32),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
-  MAIL_TRANSPORT: z.enum(['smtp', 'memory']).default('smtp'),
+  MAIL_TRANSPORT: z.enum(['smtp', 'memory', 'file']).default('smtp'),
+  /** Solo con MAIL_TRANSPORT=file (desarrollo sin Docker): carpeta donde se guardan los correos. */
+  MAIL_FILE_DIR: z.string().default('./mail-local'),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().default(1025),
   MAIL_FROM: z.string().default('MODULARES <no-reply@modulares.local>'),

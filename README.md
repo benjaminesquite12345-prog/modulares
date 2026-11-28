@@ -8,7 +8,7 @@ Plataforma para diseñar, configurar, catalogar, cotizar y documentar mobiliario
 
 ```
 apps/api/      API NestJS: registro, login con código por correo, sesiones, aprobación
-apps/web/      (Parte 4) interfaz Next.js
+apps/web/      interfaz Next.js en español e inglés
 packages/
   permissions/ roles, permisos y navegación por rol (fuente única)
   contracts/   validaciones compartidas (Zod)
@@ -68,3 +68,14 @@ Toda petición que modifica datos debe enviar la cabecera `x-modulares-csrf: 1`.
 | POST | /api/files (multipart, campo `file`) | `files.upload` |
 | GET | /api/files/:id · /api/files/:id/url | `files.read` |
 | POST | /api/files/:id/archive · /restore | quien lo subió o administrador · administrador |
+
+## Interfaz web (Parte 4)
+
+```bash
+pnpm --filter @modulares/api dev     # API en http://localhost:4000
+NEXT_PUBLIC_DEFAULT_COMPANY_SLUG=demo pnpm --filter @modulares/web dev   # http://localhost:3000
+```
+
+Con `pnpm db:seed:demo` puedes entrar como `admin.demo` con la contraseña de `DEMO_ADMIN_PASSWORD`.
+El código de acceso llega a Mailpit (http://localhost:8025). Sin Docker, usa `MAIL_TRANSPORT=file`
+y los correos se guardan como texto en `MAIL_FILE_DIR`.

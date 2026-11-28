@@ -97,6 +97,6 @@ export const FILE_LIMITS = {
 
 export interface MeResponse {
   user: { id: string; fullName: string; username: string; email: string; locale: Locale };
-  membership: { id: string; companyId: string; companyName: string; role: (typeof ROLE_CODES)[number] };
+  membership: { id: string; companyId: string; companyName: string; isDemo: boolean; role: (typeof ROLE_CODES)[number] };
   permissions: string[];
 }
