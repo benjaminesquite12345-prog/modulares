@@ -7,7 +7,8 @@ Plataforma para diseñar, configurar, catalogar, cotizar y documentar mobiliario
 ## Estructura
 
 ```
-apps/          (próximas partes) api NestJS y web Next.js
+apps/api/      API NestJS: registro, login con código por correo, sesiones, aprobación
+apps/web/      (Parte 4) interfaz Next.js
 packages/
   permissions/ roles, permisos y navegación por rol (fuente única)
   contracts/   validaciones compartidas (Zod)
@@ -38,3 +39,25 @@ pnpm test                       # pruebas (requiere TEST_DATABASE_* en el entorn
 - Los datos de demostración se marcan como DEMO (`companies.is_demo = true`).
 - La autorización se valida siempre en el servidor y, además, en la base de datos (RLS).
 - El rol de aplicación no puede borrar registros; la auditoría no se puede modificar.
+
+## API (Parte 2)
+
+```bash
+pnpm --filter @modulares/api dev     # http://localhost:4000/api/health
+```
+
+Los correos (códigos de acceso, enlaces) llegan a Mailpit: http://localhost:8025.
+Toda petición que modifica datos debe enviar la cabecera `x-modulares-csrf: 1`.
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| POST | /api/auth/register | Público |
+| POST | /api/auth/verify-email | Público |
+| POST | /api/auth/login | Público (paso 1: envía código) |
+| POST | /api/auth/verify-code | Público (paso 2: crea sesión) |
+| POST | /api/auth/refresh | Cookie de renovación |
+| POST | /api/auth/logout | Sesión |
+| GET | /api/auth/me | Sesión |
+| POST | /api/auth/forgot-password · /api/auth/reset-password | Público |
+| GET | /api/admin/memberships?status=PENDING | `users.read` |
+| POST | /api/admin/memberships/:id/approve · /reject | `users.approve` |

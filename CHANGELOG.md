@@ -1,5 +1,19 @@
 # Changelog
 
+## Fase 1 — Parte 2: registro, aprobación, login con código y recuperación (28/11/2026)
+
+- API NestJS (`apps/api`) con prefijo `/api`, Helmet, límite de frecuencia y protección CSRF.
+- Registro libre con aprobación del administrador (D-3): confirma correo → pendiente → aprobado o rechazado.
+- Login con usuario o correo + contraseña y **código de 6 dígitos por correo en cada inicio de sesión** (D-4): vence en 10 minutos, 5 intentos, un solo uso, guardado como HMAC.
+- Bloqueo temporal de 15 minutos tras 5 contraseñas incorrectas; mensaje genérico ante usuario inexistente.
+- Sesiones con cookies httpOnly: acceso de 15 minutos y renovación de 7 días con rotación y detección de reutilización.
+- Recuperación de contraseña por correo (enlace de 1 hora, un solo uso) que cierra todas las sesiones.
+- Administración: listar registros, aprobar con rol y rechazar con motivo (solo Administrador principal, solo su empresa).
+- Cada petición revisa en la base de datos que usuario, membresía y empresa sigan activos: un bloqueo surte efecto de inmediato.
+- Auditoría de registro, verificación, intentos fallidos, bloqueos, logins, cierres de sesión, recuperaciones, aprobaciones y rechazos.
+- Correos en español e inglés según el idioma del usuario.
+- 15 pruebas de integración contra PostgreSQL real.
+
 ## Fase 1 — Parte 1: base del proyecto y base de datos (28/11/2026)
 
 - Monorepo pnpm + Turborepo con TypeScript estricto.

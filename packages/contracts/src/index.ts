@@ -4,6 +4,7 @@ import { ROLE_CODES } from '@modulares/permissions';
 /** Contratos compartidos entre API y web. Toda entrada se valida en el servidor. */
 
 export const LOCALES = ['es', 'en'] as const;
+
 export type Locale = (typeof LOCALES)[number];
 
 export const passwordSchema = z
@@ -34,12 +35,15 @@ export const registerSchema = z.object({
     .regex(/^[+0-9 ()-]*$/, 'phone.format')
     .optional()
     .transform((v) => (v ? v : undefined)),
+  locale: z.enum(['es', 'en']).default('es'),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const loginSchema = z.object({
   identifier: z.string().trim().toLowerCase().min(3).max(254),
   password: z.string().min(1).max(128),
+  /** Solo necesario si el usuario pertenece a varias empresas. */
+  companySlug: z.string().trim().toLowerCase().min(2).max(60).optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
