@@ -1,0 +1,40 @@
+# MODULARES
+
+Plataforma para diseñar, configurar, catalogar, cotizar y documentar mobiliario modular de oficina.
+
+**Estado:** Fase 1 (Fundamentos) en construcción, por partes. Ver [CHANGELOG.md](CHANGELOG.md).
+
+## Estructura
+
+```
+apps/          (próximas partes) api NestJS y web Next.js
+packages/
+  permissions/ roles, permisos y navegación por rol (fuente única)
+  contracts/   validaciones compartidas (Zod)
+  db/          esquema Drizzle, migraciones SQL, seguridad (RLS) y semillas
+infra/docker/  PostgreSQL, Redis, MinIO y Mailpit para desarrollo local
+docs/          decisiones, preguntas abiertas y documentación por fase
+```
+
+## Ejecutar en local
+
+Requisitos: Node 22, pnpm 10 y Docker.
+
+```bash
+cp .env.example .env            # y define DEMO_ADMIN_PASSWORD
+docker compose -f infra/docker/docker-compose.yml up -d
+pnpm install
+pnpm build
+set -a; . ./.env; set +a
+pnpm db:migrate                 # crea tablas, auditoría inmutable y RLS
+pnpm db:seed                    # roles y permisos de sistema
+pnpm db:seed:demo               # opcional: dos empresas DEMO marcadas como tales
+pnpm test                       # pruebas (requiere TEST_DATABASE_* en el entorno)
+```
+
+## Reglas del proyecto
+
+- No se inventan precios, medidas, compatibilidades ni reglas de fabricación.
+- Los datos de demostración se marcan como DEMO (`companies.is_demo = true`).
+- La autorización se valida siempre en el servidor y, además, en la base de datos (RLS).
+- El rol de aplicación no puede borrar registros; la auditoría no se puede modificar.

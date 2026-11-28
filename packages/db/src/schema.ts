@@ -1,0 +1,273 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  inet,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+  bigint,
+} from 'drizzle-orm/pg-core';
+
+/*
+ * Esquema de la Fase 1 (Documento 03 §3, §9, §11 + huecos H-1 del informe de Fase 0).
+ * Reglas: UUID como clave, company_id en datos de empresa, sin borrado físico
+ * desde la aplicación (el rol de aplicación no tiene DELETE), auditoría inmutable.
+ */
+
+const id = () => uuid('id').primaryKey().default(sql`gen_random_uuid()`);
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true });
+
+export const companies = pgTable('companies', {
+  id: id(),
+  slug: varchar('slug', { length: 60 }).notNull().unique(),
+  legalName: varchar('legal_name', { length: 200 }),
+  tradeName: varchar('trade_name', { length: 150 }).notNull(),
+  taxIdentifier: varchar('tax_identifier', { length: 50 }),
+  countryCode: varchar('country_code', { length: 2 }),
+  defaultCurrency: varchar('default_currency', { length: 3 }).notNull().default('GTQ'),
+  defaultLocale: varchar('default_locale', { length: 5 }).notNull().default('es'),
+  timezone: varchar('timezone', { length: 64 }).notNull().default('America/Guatemala'),
+  dateFormat: varchar('date_format', { length: 20 }).notNull().default('DD/MM/YYYY'),
+  status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+  /** Empresas de demostración: aisladas y marcadas; nunca datos reales. */
+  isDemo: boolean('is_demo').notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  updatedBy: uuid('updated_by'),
+});
+
+export const companySettings = pgTable(
+  'company_settings',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    settingKey: varchar('setting_key', { length: 100 }).notNull(),
+    settingValue: jsonb('setting_value').notNull(),
+    updatedBy: uuid('updated_by'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('company_settings_company_key_uq').on(t.companyId, t.settingKey)],
+);
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    fullName: varchar('full_name', { length: 150 }).notNull(),
+    username: varchar('username', { length: 40 }).notNull(),
+    email: varchar('email', { length: 254 }).notNull(),
+    passwordHash: text('password_hash').notNull(),
+    phone: varchar('phone', { length: 30 }),
+    photoFileId: uuid('photo_file_id'),
+    locale: varchar('locale', { length: 5 }).notNull().default('es'),
+    /** Estado global de la cuenta (distinto del acceso a una empresa). */
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    failedLoginCount: integer('failed_login_count').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('users_email_lower_uq').on(sql`lower(${t.email})`),
+    uniqueIndex('users_username_lower_uq').on(sql`lower(${t.username})`),
+  ],
+);
+
+export const companyMemberships = pgTable(
+  'company_memberships',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    /** PENDING | ACTIVE | BLOCKED | DEACTIVATED | REJECTED */
+    status: varchar('status', { length: 20 }).notNull().default('PENDING'),
+    statusReason: varchar('status_reason', { length: 500 }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }),
+    approvedBy: uuid('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    invitedBy: uuid('invited_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('memberships_company_user_uq').on(t.companyId, t.userId),
+    index('memberships_company_status_idx').on(t.companyId, t.status),
+  ],
+);
+
+export const roles = pgTable(
+  'roles',
+  {
+    id: id(),
+    companyId: uuid('company_id').references(() => companies.id, { onDelete: 'restrict' }),
+    code: varchar('code', { length: 40 }).notNull(),
+    name: varchar('name', { length: 100 }).notNull(),
+    description: text('description'),
+    isSystemRole: boolean('is_system_role').notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex('roles_system_code_uq').on(t.code).where(sql`${t.companyId} IS NULL`),
+    uniqueIndex('roles_company_code_uq').on(t.companyId, t.code).where(sql`${t.companyId} IS NOT NULL`),
+  ],
+);
+
+export const permissions = pgTable('permissions', {
+  id: id(),
+  code: varchar('code', { length: 100 }).notNull().unique(),
+  name: varchar('name', { length: 200 }).notNull(),
+  description: text('description'),
+  resource: varchar('resource', { length: 60 }).notNull(),
+  action: varchar('action', { length: 60 }).notNull(),
+});
+
+export const rolePermissions = pgTable(
+  'role_permissions',
+  {
+    roleId: uuid('role_id').notNull().references(() => roles.id, { onDelete: 'restrict' }),
+    permissionId: uuid('permission_id').notNull().references(() => permissions.id, { onDelete: 'restrict' }),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })],
+);
+
+export const membershipRoles = pgTable(
+  'membership_roles',
+  {
+    membershipId: uuid('membership_id').notNull().references(() => companyMemberships.id, { onDelete: 'restrict' }),
+    roleId: uuid('role_id').notNull().references(() => roles.id, { onDelete: 'restrict' }),
+    assignedBy: uuid('assigned_by'),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.membershipId, t.roleId] }),
+    // Decisión D-2: un único rol por membresía en la v1.
+    uniqueIndex('membership_roles_single_role_uq').on(t.membershipId),
+  ],
+);
+
+export const loginSessions = pgTable(
+  'login_sessions',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id').notNull().references(() => companyMemberships.id, { onDelete: 'restrict' }),
+    refreshTokenHash: varchar('refresh_token_hash', { length: 128 }).notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedReason: varchar('revoked_reason', { length: 60 }),
+    ipAddress: inet('ip_address'),
+    userAgent: varchar('user_agent', { length: 400 }),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  },
+  (t) => [index('login_sessions_user_idx').on(t.userId)],
+);
+
+const tokenTable = (name: string) =>
+  pgTable(name, {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    tokenHash: varchar('token_hash', { length: 128 }).notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  });
+
+export const emailVerificationTokens = tokenTable('email_verification_tokens');
+
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  tokenHash: varchar('token_hash', { length: 128 }).notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  /** Si lo originó un administrador (restablecimiento administrativo). */
+  requestedBy: uuid('requested_by'),
+  createdAt: createdAt(),
+});
+
+/** H-1: códigos de verificación en dos pasos enviados por correo. */
+export const twoFactorChallenges = pgTable(
+  'two_factor_challenges',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id').notNull().references(() => companyMemberships.id, { onDelete: 'restrict' }),
+    codeHash: varchar('code_hash', { length: 128 }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    ipAddress: inet('ip_address'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('two_factor_user_idx').on(t.userId, t.createdAt)],
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: id(),
+    /** Nulo solo para eventos sin empresa (por ejemplo, intento de login fallido). */
+    companyId: uuid('company_id').references(() => companies.id, { onDelete: 'restrict' }),
+    actorId: uuid('actor_id'),
+    action: varchar('action', { length: 100 }).notNull(),
+    entityType: varchar('entity_type', { length: 60 }).notNull(),
+    entityId: uuid('entity_id'),
+    beforeData: jsonb('before_data'),
+    afterData: jsonb('after_data'),
+    reason: varchar('reason', { length: 500 }),
+    ipAddress: inet('ip_address'),
+    userAgent: varchar('user_agent', { length: 400 }),
+    requestId: varchar('request_id', { length: 64 }),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('audit_company_time_idx').on(t.companyId, t.occurredAt),
+    index('audit_entity_idx').on(t.entityType, t.entityId),
+    index('audit_actor_time_idx').on(t.actorId, t.occurredAt),
+  ],
+);
+
+export const files = pgTable(
+  'files',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    storageProvider: varchar('storage_provider', { length: 20 }).notNull(),
+    /** Clave no predecible: empresa/aaaa/mm/uuid. Nunca el nombre original. */
+    storageKey: varchar('storage_key', { length: 300 }).notNull().unique(),
+    originalName: varchar('original_name', { length: 255 }).notNull(),
+    mimeType: varchar('mime_type', { length: 100 }).notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    checksum: varchar('checksum', { length: 64 }).notNull(),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => [index('files_company_idx').on(t.companyId, t.uploadedAt)],
+);
+
+export const fileVersions = pgTable(
+  'file_versions',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    fileId: uuid('file_id').notNull().references(() => files.id, { onDelete: 'restrict' }),
+    versionNumber: integer('version_number').notNull(),
+    storageKey: varchar('storage_key', { length: 300 }).notNull().unique(),
+    checksum: varchar('checksum', { length: 64 }).notNull(),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('file_versions_file_version_uq').on(t.fileId, t.versionNumber)],
+);

@@ -1,0 +1,22 @@
+{
+  "name": "modulares",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "pnpm --filter @modulares/web test:e2e",
+    "db:generate": "pnpm --filter @modulares/db generate",
+    "db:migrate": "pnpm --filter @modulares/db migrate",
+    "db:seed": "pnpm --filter @modulares/db seed",
+    "db:seed:demo": "pnpm --filter @modulares/db seed:demo"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.9.0"
+  }
+}

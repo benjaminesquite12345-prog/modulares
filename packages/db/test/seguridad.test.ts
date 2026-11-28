@@ -1,0 +1,116 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { runMigrations } from '../src/scripts/migrate';
+import { seedSystem } from '../src/scripts/seed';
+
+/**
+ * Pruebas de seguridad de la base de datos contra PostgreSQL real.
+ * Requiere TEST_DATABASE_OWNER_URL y TEST_DATABASE_APP_URL (ver .env.example).
+ */
+const ownerUrl = process.env.TEST_DATABASE_OWNER_URL!;
+const appUrl = process.env.TEST_DATABASE_APP_URL!;
+let owner: pg.Client;
+let app: pg.Client;
+let companyA: string;
+let companyB: string;
+
+beforeAll(async () => {
+  const reset = new pg.Client(ownerUrl);
+  await reset.connect();
+  await reset.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');
+  await reset.end();
+  await runMigrations(ownerUrl);
+  await seedSystem(ownerUrl);
+  owner = new pg.Client(ownerUrl);
+  app = new pg.Client(appUrl);
+  await owner.connect();
+  await app.connect();
+  const a = await owner.query(`insert into companies (slug, trade_name, is_demo) values ('test-a','TEST A',true) returning id`);
+  const b = await owner.query(`insert into companies (slug, trade_name, is_demo) values ('test-b','TEST B',true) returning id`);
+  companyA = a.rows[0].id;
+  companyB = b.rows[0].id;
+  await owner.query(`insert into company_settings (company_id, setting_key, setting_value) values ($1,'k','"A"'), ($2,'k','"B"')`, [companyA, companyB]);
+});
+
+afterAll(async () => {
+  await app?.end();
+  await owner?.end();
+});
+
+async function asTenant<T>(companyId: string, fn: () => Promise<T>): Promise<T> {
+  await app.query('begin');
+  try {
+    await app.query(`select set_config('app.company_id', $1, true)`, [companyId]);
+    return await fn();
+  } finally {
+    await app.query('rollback');
+  }
+}
+
+describe('aislamiento entre empresas (RLS)', () => {
+  it('sin contexto de empresa el rol de aplicación no ve nada', async () => {
+    const r = await app.query('select * from company_settings');
+    expect(r.rowCount).toBe(0);
+  });
+
+  it('la empresa A solo ve sus datos, aunque la consulta no filtre', async () => {
+    const r = await asTenant(companyA, () => app.query('select company_id from company_settings'));
+    expect(r.rows.map((x) => x.company_id)).toEqual([companyA]);
+  });
+
+  it('la empresa A no puede escribir datos de la empresa B', async () => {
+    await expect(
+      asTenant(companyA, () =>
+        app.query(`insert into company_settings (company_id, setting_key, setting_value) values ($1,'x','1')`, [companyB]),
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe('sin borrado físico y auditoría inmutable', () => {
+  it('el rol de aplicación no puede borrar', async () => {
+    await expect(app.query('delete from users')).rejects.toThrow(/permission denied/);
+    await expect(app.query('delete from companies')).rejects.toThrow(/permission denied/);
+  });
+
+  it('la auditoría admite inserción pero no modificación ni borrado, ni siquiera al propietario', async () => {
+    await owner.query(`insert into audit_logs (company_id, action, entity_type) values ($1,'test','test')`, [companyA]);
+    await expect(app.query(`update audit_logs set action='x'`)).rejects.toThrow(/permission denied/);
+    await expect(owner.query(`update audit_logs set action='x'`)).rejects.toThrow(/inmutable/);
+    await expect(owner.query(`delete from audit_logs`)).rejects.toThrow(/inmutable/);
+  });
+});
+
+describe('restricciones de identidad', () => {
+  it('correo y usuario son únicos sin importar mayúsculas', async () => {
+    await owner.query(`insert into users (full_name, username, email, password_hash) values ('X','ana','ana@x.com','h')`);
+    await expect(
+      owner.query(`insert into users (full_name, username, email, password_hash) values ('Y','otra','ANA@x.com','h')`),
+    ).rejects.toThrow(/users_email_lower_uq/);
+    await expect(
+      owner.query(`insert into users (full_name, username, email, password_hash) values ('Y','ANA','otra@x.com','h')`),
+    ).rejects.toThrow(/users_username_lower_uq/);
+  });
+
+  it('una membresía tiene un solo rol (D-2)', async () => {
+    const u = await owner.query(`insert into users (full_name, username, email, password_hash) values ('R','rol','rol@x.com','h') returning id`);
+    const m = await owner.query(`insert into company_memberships (company_id, user_id) values ($1,$2) returning id`, [companyA, u.rows[0].id]);
+    const roles = await owner.query(`select id from roles where company_id is null order by code`);
+    await owner.query(`insert into membership_roles (membership_id, role_id) values ($1,$2)`, [m.rows[0].id, roles.rows[0].id]);
+    await expect(
+      owner.query(`insert into membership_roles (membership_id, role_id) values ($1,$2)`, [m.rows[0].id, roles.rows[1].id]),
+    ).rejects.toThrow(/membership_roles_single_role_uq/);
+  });
+
+  it('la semilla crea los 4 roles de sistema con la matriz de permisos', async () => {
+    const r = await owner.query(`
+      select r.code, count(rp.permission_id)::int as n from roles r
+      left join role_permissions rp on rp.role_id = r.id where r.company_id is null group by r.code order by r.code`);
+    expect(r.rows).toEqual([
+      { code: 'ADMIN', n: 9 },
+      { code: 'DESIGNER', n: 3 },
+      { code: 'SALES_ADVISOR', n: 3 },
+      { code: 'SUPERVISOR', n: 3 },
+    ]);
+  });
+});

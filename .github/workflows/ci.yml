@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: modulares_owner
+          POSTGRES_PASSWORD: owner_dev_pw
+          POSTGRES_DB: modulares_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U modulares_owner" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_OWNER_URL: postgres://modulares_owner:owner_dev_pw@localhost:5432/modulares_test
+      TEST_DATABASE_APP_URL: postgres://modulares_app:app_dev_pw@localhost:5432/modulares_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Crear rol de aplicación
+        run: PGPASSWORD=owner_dev_pw psql -h localhost -U modulares_owner -d modulares_test -c "CREATE ROLE modulares_app LOGIN PASSWORD 'app_dev_pw';"
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test

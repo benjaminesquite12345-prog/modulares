@@ -1,0 +1,30 @@
+# Servicios locales de desarrollo. Ninguno se usa en producción.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: modulares_owner
+      POSTGRES_PASSWORD: owner_dev_pw
+      POSTGRES_DB: modulares
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: modulares
+      MINIO_ROOT_PASSWORD: modulares_dev_pw
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+  mailpit:
+    # Buzón de pruebas: captura los correos, no los envía. Interfaz en http://localhost:8025
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]
+volumes:
+  pgdata:
+  miniodata:
