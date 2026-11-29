@@ -33,6 +33,13 @@
         "^build"
       ],
       "cache": false
+    },
+    "@modulares/api#test": {
+      "dependsOn": [
+        "^build",
+        "@modulares/db#test"
+      ],
+      "cache": false
     }
   },
   "globalPassThroughEnv": [
