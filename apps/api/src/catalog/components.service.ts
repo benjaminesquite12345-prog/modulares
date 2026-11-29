@@ -38,6 +38,7 @@ export interface ComponentFilter {
   q?: string;
   categoryId?: string;
   materialId?: string;
+  familyId?: string;
 }
 
 /**
@@ -81,6 +82,11 @@ export class ComponentsService {
       if (f.q) {
         const t = likeTerm(f.q);
         conds.push(or(ilike(components.modularCode, t), ilike(components.manufacturingCode, t), ilike(components.name, t), ilike(components.description, t))!);
+      }
+      if (f.familyId) {
+        conds.push(
+          sql`exists (select 1 from component_compatibilities k where k.component_id = ${components.id} and k.furniture_family_id = ${f.familyId} and k.status = 'ACTIVE')`,
+        );
       }
       if (f.categoryId) {
         conds.push(
@@ -154,27 +160,35 @@ export class ComponentsService {
   /* ───── Alta y edición (solo administrador) ───── */
 
   create(a: AuthContext, input: ComponentInput, meta: Meta) {
-    return this.tx(a, async (tx) => {
-      await this.assertRefs(tx, a, input);
-      const modularCode = input.modularCode ?? (await this.nextCode(tx, a, input.categoryIds[0]!));
-      const [c] = await tx
-        .insert(components)
-        .values({
-          companyId: a.companyId,
-          modularCode,
-          manufacturingCode: input.manufacturingCode,
-          name: input.name,
-          description: input.description,
-          materialId: input.materialId,
-          dimensions: input.dimensions,
-          createdBy: a.userId,
-        })
-        .returning();
-      await this.setCategories(tx, a, c!.id, input.categoryIds);
-      const after = await this.detail(tx, a, c!.id);
-      await this.log(a, tx, 'catalog.component_created', c!.id, null, this.auditView(after), meta);
-      return after;
-    });
+    return this.tx(a, (tx) => this.createIn(tx, a, input, meta));
+  }
+
+  /** Alta dentro de una transacción ya abierta (también la usa la aprobación de solicitudes). */
+  async createIn(tx: Tx, a: AuthContext, input: ComponentInput, meta: Meta): Promise<ComponentDetail> {
+    await this.assertRefs(tx, a, input);
+    const modularCode = input.modularCode ?? (await this.nextCode(tx, a, input.categoryIds[0]!));
+    const [c] = await tx
+      .insert(components)
+      .values({
+        companyId: a.companyId,
+        modularCode,
+        manufacturingCode: input.manufacturingCode,
+        name: input.name,
+        description: input.description,
+        materialId: input.materialId,
+        dimensions: input.dimensions,
+        createdBy: a.userId,
+      })
+      .returning();
+    await this.setCategories(tx, a, c!.id, input.categoryIds);
+    const after = await this.detail(tx, a, c!.id);
+    await this.log(a, tx, 'catalog.component_created', c!.id, null, this.auditView(after), meta);
+    return after;
+  }
+
+  /** Traduce códigos repetidos a errores claros también fuera de este servicio. */
+  run<T>(a: AuthContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.tx(a, fn);
   }
 
   update(a: AuthContext, id: string, input: ComponentInput, meta: Meta) {

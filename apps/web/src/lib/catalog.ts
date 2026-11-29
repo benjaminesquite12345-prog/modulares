@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { DIMENSION_KEYS, type CategoryView, type DimensionKey, type Dimensions, type MaterialView } from '@modulares/contracts';
+import { DIMENSION_KEYS, type CategoryView, type DimensionKey, type Dimensions, type FamilyView, type MaterialView } from '@modulares/contracts';
 import { api } from './api';
 
 /** Ordena las categorías como árbol (padre antes que hijos) con su profundidad. */
@@ -39,6 +39,14 @@ export function useMaterials() {
   const [data, setData] = useState<MaterialView[] | null>(null);
   useEffect(() => {
     api<MaterialView[]>('/catalog/materials').then(setData).catch(() => setData([]));
+  }, []);
+  return data;
+}
+
+export function useFamilies() {
+  const [data, setData] = useState<FamilyView[] | null>(null);
+  useEffect(() => {
+    api<FamilyView[]>('/catalog/families').then(setData).catch(() => setData([]));
   }, []);
   return data;
 }

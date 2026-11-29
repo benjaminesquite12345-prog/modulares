@@ -57,6 +57,20 @@
       "when": 1795919199245,
       "tag": "0007_revision_file_blobs_seguridad",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795920996890,
+      "tag": "0008_fase2_familias_solicitudes",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795920997515,
+      "tag": "0009_fase2_familias_solicitudes_seguridad",
+      "breakpoints": true
     }
   ]
 }

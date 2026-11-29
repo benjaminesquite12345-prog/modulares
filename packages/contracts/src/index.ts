@@ -264,6 +264,7 @@ export const componentFileLinkSchema = z.object({
 export const componentListQuerySchema = catalogListQuerySchema.extend({
   categoryId: z.uuid().optional(),
   materialId: z.uuid().optional(),
+  familyId: z.uuid().optional(),
 });
 
 export interface ComponentSummary {
@@ -296,4 +297,64 @@ export interface ComponentDetail extends ComponentSummary {
   referencePrice: null;
   createdAt: string;
   updatedAt: string;
+}
+
+/* ───── Familias, compatibilidades y solicitudes (Fase 2, Parte 3) ───── */
+
+/**
+ * Familias iniciales que menciona el Documento 03 §5. Solo son sugerencias de
+ * nombre: el administrador las crea y escribe su código.
+ */
+export const INITIAL_FAMILY_NAMES = ['Recepciones', 'Estaciones de trabajo', 'Credenzas', 'Libreros', 'Archiveros', 'Lockers'] as const;
+
+export const familyInputSchema = z.object({
+  code: catalogCode(20),
+  name: z.string().trim().min(2).max(150),
+  description: optionalText,
+});
+export type FamilyInput = z.infer<typeof familyInputSchema>;
+
+export interface FamilyView {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  status: CatalogStatus;
+  /** Componentes activos marcados como compatibles. */
+  componentCount: number;
+  updatedAt: string;
+}
+
+export const compatibilityInputSchema = z.object({ familyId: z.uuid() });
+
+export interface CompatibilityView {
+  id: string;
+  family: { id: string; code: string; name: string; status: CatalogStatus };
+  createdBy: { id: string; fullName: string };
+  createdAt: string;
+}
+
+export const REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+
+export const componentRequestInputSchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  description: optionalText,
+  proposedMaterialId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  dimensions: dimensionsSchema.default({}),
+});
+export type ComponentRequestInput = z.infer<typeof componentRequestInputSchema>;
+
+export interface ComponentRequestView {
+  id: string;
+  name: string;
+  description: string | null;
+  proposedMaterial: { id: string; code: string; name: string } | null;
+  dimensions: Dimensions;
+  status: RequestStatus;
+  requestedBy: { id: string; fullName: string };
+  reviewNote: string | null;
+  createdComponent: { id: string; modularCode: string } | null;
+  createdAt: string;
+  reviewedAt: string | null;
 }

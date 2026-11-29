@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   CATALOG_READ: 'catalog.read',
   CATALOG_MANAGE: 'catalog.manage',
   CATALOG_PROPOSE: 'catalog.propose',
+  CATALOG_COMPATIBILITY_MANAGE: 'catalog.compatibility.manage',
 } as const;
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as PermissionCode[];
@@ -48,6 +49,7 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
   'catalog.read': 'Consultar la biblioteca: materiales, categorías y componentes',
   'catalog.manage': 'Crear, editar y archivar materiales, categorías y componentes oficiales',
   'catalog.propose': 'Proponer categorías y solicitar componentes faltantes',
+  'catalog.compatibility.manage': 'Indicar con qué familias de mobiliario es compatible cada componente',
 };
 
 /**
@@ -56,12 +58,13 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
  * consulta la auditoría completa (§19).
  * Fase 2 — Documento 04 §5: solo el administrador crea el catálogo oficial; el
  * diseñador consulta y propone; el supervisor no modifica el catálogo general
- * (§8.2) y la asesora de ventas no ve componentes internos (§8).
+ * (§8.2) y la asesora de ventas no ve componentes internos (§8). Diseñador y
+ * administrador administran las compatibilidades componente ↔ familia (§5).
  */
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   ADMIN: ALL_PERMISSIONS,
   SUPERVISOR: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read'],
-  DESIGNER: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read', 'catalog.propose'],
+  DESIGNER: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read', 'catalog.propose', 'catalog.compatibility.manage'],
   SALES_ADVISOR: ['company.settings.read', 'files.upload', 'files.read'],
 };
 

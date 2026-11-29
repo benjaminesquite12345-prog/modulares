@@ -33,6 +33,12 @@ describe('matriz de permisos', () => {
     expect(navForRole('SALES_ADVISOR').map((i) => i.key)).not.toContain('library');
   });
 
+  it('solo diseñador y administrador administran compatibilidades', () => {
+    for (const role of ROLE_CODES) {
+      expect(roleHasPermission(role, 'catalog.compatibility.manage')).toBe(role === 'ADMIN' || role === 'DESIGNER');
+    }
+  });
+
   it('las secciones de fases futuras se marcan como no disponibles', () => {
     const lib = navForRole('DESIGNER').find((i) => i.key === 'library');
     expect(lib?.available).toBe(true);

@@ -434,3 +434,71 @@ export const fileBlobs = pgTable('file_blobs', {
   data: bytea('data').notNull(),
   createdAt: createdAt(),
 });
+
+/*
+ * Fase 2 — Parte 3: familias de mobiliario, compatibilidades y solicitudes
+ * de componentes faltantes (Documento 03 §5, Documento 04 §5).
+ * Ninguna compatibilidad se crea sola: solo las que marcan diseñador o administrador.
+ */
+
+export const furnitureFamilies = pgTable(
+  'furniture_families',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    code: varchar('code', { length: 20 }).notNull(),
+    name: varchar('name', { length: 150 }).notNull(),
+    description: text('description'),
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [uniqueIndex('furniture_families_company_code_uq').on(t.companyId, sql`lower(${t.code})`)],
+);
+
+export const componentCompatibilities = pgTable(
+  'component_compatibilities',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    componentId: uuid('component_id').notNull().references(() => components.id, { onDelete: 'restrict' }),
+    furnitureFamilyId: uuid('furniture_family_id').notNull().references(() => furnitureFamilies.id, { onDelete: 'restrict' }),
+    /** Regla técnica que respalda la compatibilidad: las reglas llegan en una fase posterior. */
+    ruleId: uuid('rule_id'),
+    /** ACTIVE | ARCHIVED (quitar una compatibilidad la archiva; queda en la auditoría). */
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    uniqueIndex('component_compatibilities_component_family_uq').on(t.componentId, t.furnitureFamilyId),
+    index('component_compatibilities_family_idx').on(t.companyId, t.furnitureFamilyId, t.status),
+  ],
+);
+
+export const componentRequests = pgTable(
+  'component_requests',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    requestedBy: uuid('requested_by').notNull(),
+    name: varchar('name', { length: 200 }).notNull(),
+    description: text('description'),
+    proposedMaterialId: uuid('proposed_material_id').references(() => materials.id, { onDelete: 'restrict' }),
+    /** Medidas que sugiere quien solicita; el administrador decide las oficiales. */
+    dimensions: jsonb('dimensions').notNull().default(sql`'{}'::jsonb`),
+    /** PENDING | APPROVED | REJECTED */
+    status: varchar('status', { length: 20 }).notNull().default('PENDING'),
+    reviewedBy: uuid('reviewed_by'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewNote: varchar('review_note', { length: 500 }),
+    /** Componente oficial creado al aprobar. */
+    createdComponentId: uuid('created_component_id').references(() => components.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('component_requests_company_status_idx').on(t.companyId, t.status, t.createdAt)],
+);

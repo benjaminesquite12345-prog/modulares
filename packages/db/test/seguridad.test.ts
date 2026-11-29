@@ -111,7 +111,7 @@ describe('restricciones de identidad', () => {
     expect(r.rows).toEqual(
       [...ROLE_CODES].sort().map((code) => ({ code, n: ROLE_PERMISSIONS[code].length })),
     );
-    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(12);
+    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(13);
   });
 });
 
@@ -167,5 +167,39 @@ describe('componentes (Fase 2)', () => {
     expect(r.rowCount).toBe(0);
     await expect(app.query('delete from components')).rejects.toThrow(/permission denied/);
     await expect(app.query('delete from component_files')).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('familias, compatibilidades y solicitudes (Fase 2)', () => {
+  const uid = '00000000-0000-0000-0000-000000000003';
+
+  it('una compatibilidad solo une componente y familia de la misma empresa', async () => {
+    const comp = await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'F-1','Pieza',$2) returning id`, [companyA, uid]);
+    const famB = await owner.query(`insert into furniture_families (company_id, code, name, created_by) values ($1,'FB','Familia B',$2) returning id`, [companyB, uid]);
+    await expect(
+      owner.query(`insert into component_compatibilities (company_id, component_id, furniture_family_id, created_by) values ($1,$2,$3,$4)`, [companyA, comp.rows[0].id, famB.rows[0].id, uid]),
+    ).rejects.toThrow(/misma empresa/);
+    const famA = await owner.query(`insert into furniture_families (company_id, code, name, created_by) values ($1,'FA','Familia A',$2) returning id`, [companyA, uid]);
+    await owner.query(`insert into component_compatibilities (company_id, component_id, furniture_family_id, created_by) values ($1,$2,$3,$4)`, [companyA, comp.rows[0].id, famA.rows[0].id, uid]);
+    await expect(
+      owner.query(`insert into component_compatibilities (company_id, component_id, furniture_family_id, created_by) values ($1,$2,$3,$4)`, [companyA, comp.rows[0].id, famA.rows[0].id, uid]),
+    ).rejects.toThrow(/duplicate key/);
+  });
+
+  it('una solicitud no puede proponer material de otra empresa ni tener estados inválidos', async () => {
+    const matB = await owner.query(`insert into materials (company_id, code, name, created_by) values ($1,'MB3','Material B3',$2) returning id`, [companyB, uid]);
+    await expect(
+      owner.query(`insert into component_requests (company_id, requested_by, name, proposed_material_id) values ($1,$2,'Pieza',$3)`, [companyA, uid, matB.rows[0].id]),
+    ).rejects.toThrow(/misma empresa/);
+    await expect(owner.query(`insert into component_requests (company_id, requested_by, name, status) values ($1,$2,'Pieza','OK')`, [companyA, uid])).rejects.toThrow(/check constraint/);
+    await expect(owner.query(`insert into furniture_families (company_id, code, name, created_by, status) values ($1,'FX','X',$2,'BORRADO')`, [companyA, uid])).rejects.toThrow(/check constraint/);
+  });
+
+  it('quedan aisladas por empresa y no se pueden borrar', async () => {
+    for (const t of ['furniture_families', 'component_compatibilities', 'component_requests']) {
+      const r = await asTenant(companyB, () => app.query(`select company_id from ${t}`));
+      expect(r.rows.every((x) => x.company_id === companyB)).toBe(true);
+      await expect(app.query(`delete from ${t}`)).rejects.toThrow(/permission denied/);
+    }
   });
 });

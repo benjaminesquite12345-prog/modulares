@@ -1,10 +1,19 @@
 'use client';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
-import { COMPONENT_FILE_MIME, COMPONENT_FILE_TYPES, DIMENSION_KEYS, type ComponentDetail, type ComponentFileType, type ComponentFileView } from '@modulares/contracts';
-import { Alert, Badge, Button, Card } from '@/components/ui';
+import {
+  COMPONENT_FILE_MIME,
+  COMPONENT_FILE_TYPES,
+  DIMENSION_KEYS,
+  type CompatibilityView,
+  type ComponentDetail,
+  type ComponentFileType,
+  type ComponentFileView,
+} from '@modulares/contracts';
+import { Alert, Badge, Button, Card, Select } from '@/components/ui';
 import { useSession } from '@/components/session';
 import { api, ApiError } from '@/lib/api';
+import { useFamilies } from '@/lib/catalog';
 import { errorMessage, useI18n } from '@/i18n';
 
 type Msg = { kind: 'error' | 'success'; text: string } | null;
@@ -23,6 +32,83 @@ function Photo({ componentId, f, alt }: { componentId: string; f: ComponentFileV
     <img src={src} alt={alt} className="h-40 w-full rounded-md border border-slate-200 bg-slate-50 object-contain" />
   ) : (
     <div className="h-40 w-full animate-pulse rounded-md bg-slate-100" />
+  );
+}
+
+/** Familias compatibles: solo las que marca una persona (diseñador o administrador). */
+function Compatibilities({ c }: { c: ComponentDetail }) {
+  const { can } = useSession();
+  const { d } = useI18n();
+  const edit = can('catalog.compatibility.manage') && c.status === 'ACTIVE';
+  const families = useFamilies();
+  const [list, setList] = useState<CompatibilityView[] | null>(null);
+  const [familyId, setFamilyId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const base = `/catalog/components/${c.id}/compatibilities`;
+  useEffect(() => {
+    api<CompatibilityView[]>(base).then(setList).catch(() => setList([]));
+  }, [base]);
+
+  async function run(path: string, body: unknown, ok: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setList(await api<CompatibilityView[]>(path, { method: 'POST', json: body }));
+      setFamilyId('');
+      setMsg({ kind: 'success', text: ok });
+    } catch (e) {
+      setMsg({ kind: 'error', text: errorMessage(d, e instanceof ApiError ? e.code : undefined) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const available = (families ?? []).filter((f) => !list?.some((k) => k.family.id === f.id));
+  return (
+    <Card className="space-y-3 p-5">
+      <div>
+        <h3 className="font-semibold">{d.catalog.compatibility}</h3>
+        <p className="text-xs text-slate-500">{d.catalog.compatibilityHelp}</p>
+      </div>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      {list?.length === 0 && <p className="text-sm text-slate-500">{d.catalog.noCompatibility}</p>}
+      {list && list.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {list.map((k) => (
+            <li key={k.id} className="flex items-center gap-2 rounded-md border border-slate-200 px-2.5 py-1.5 text-sm" title={`${d.catalog.markedBy}: ${k.createdBy.fullName}`}>
+              <span className="font-medium">{k.family.name}</span>
+              <span className="font-mono text-xs text-slate-500">{k.family.code}</span>
+              {k.family.status === 'ARCHIVED' && <Badge>{d.catalog.statuses.ARCHIVED}</Badge>}
+              {edit && (
+                <button className="text-xs text-red-700 hover:underline" disabled={busy} onClick={() => run(`${base}/${k.id}/remove`, {}, d.catalog.compatibilityRemoved)}>
+                  {d.catalog.remove}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {edit && families && (
+        families.length === 0 ? (
+          <p className="text-sm text-amber-800">{d.catalog.noFamiliesYet}</p>
+        ) : (
+          available.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+              <div className="w-64">
+                <Select aria-label={d.catalog.chooseFamily} value={familyId} onChange={(e) => setFamilyId(e.target.value)}>
+                  <option value="">{d.catalog.chooseFamily}</option>
+                  {available.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.code})</option>)}
+                </Select>
+              </div>
+              <Button variant="secondary" busy={busy} disabled={!familyId} onClick={() => run(base, { familyId }, d.catalog.compatibilityAdded)}>
+                {d.catalog.markCompatible}
+              </Button>
+            </div>
+          )
+        )
+      )}
+    </Card>
   );
 }
 
@@ -142,6 +228,8 @@ export default function ComponentSheet({ params }: { params: Promise<{ id: strin
           <p className="mt-2 text-sm text-amber-800">{d.catalog.priceSoon}</p>
         </Card>
       </div>
+
+      <Compatibilities c={c} />
 
       {COMPONENT_FILE_TYPES.map((type) => {
         const list = c.files.filter((f) => f.fileType === type);

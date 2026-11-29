@@ -1,31 +1,45 @@
 'use client';
 import { type FormEvent, useState } from 'react';
-import { DIMENSION_KEYS, type ComponentDetail, type DimensionKey } from '@modulares/contracts';
+import { DIMENSION_KEYS, type ComponentDetail, type ComponentRequestView, type DimensionKey } from '@modulares/contracts';
 import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
 import { useSubmit } from '@/components/use-form';
 import { api } from '@/lib/api';
 import { asTree, useCategories, useMaterials } from '@/lib/catalog';
 import { useI18n } from '@/i18n';
 
-/** Formulario de alta/edición de un componente oficial (solo administrador). */
-export function ComponentForm({ initial, onSaved, onCancel }: { initial?: ComponentDetail; onSaved: (c: ComponentDetail) => void; onCancel: () => void }) {
+/**
+ * Formulario de alta/edición de un componente oficial (solo administrador).
+ * Con `request`, parte de los datos de una solicitud y al guardar la aprueba.
+ */
+export function ComponentForm({
+  initial,
+  request,
+  onSaved,
+  onCancel,
+}: {
+  initial?: ComponentDetail;
+  request?: ComponentRequestView;
+  onSaved: (c: ComponentDetail) => void;
+  onCancel: () => void;
+}) {
   const { d } = useI18n();
   const cats = useCategories('ACTIVE');
   const mats = useMaterials();
   const form = useSubmit();
   const [modularCode, setModularCode] = useState(initial?.modularCode ?? '');
   const [manufacturingCode, setManufacturingCode] = useState(initial?.manufacturingCode ?? '');
-  const [name, setName] = useState(initial?.name ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [materialId, setMaterialId] = useState(initial?.material?.id ?? '');
+  const [name, setName] = useState(initial?.name ?? request?.name ?? '');
+  const [description, setDescription] = useState(initial?.description ?? request?.description ?? '');
+  const [materialId, setMaterialId] = useState(initial?.material?.id ?? request?.proposedMaterial?.id ?? '');
   const [categoryIds, setCategoryIds] = useState<string[]>(initial?.categories.map((c) => c.id) ?? ['']);
   const [dims, setDims] = useState<Record<DimensionKey, string>>(
-    Object.fromEntries(DIMENSION_KEYS.map((k) => [k, initial?.dimensions[k]?.toString() ?? ''])) as Record<DimensionKey, string>,
+    Object.fromEntries(DIMENSION_KEYS.map((k) => [k, (initial?.dimensions ?? request?.dimensions)?.[k]?.toString() ?? ''])) as Record<DimensionKey, string>,
   );
   const tree = cats.data ? asTree(cats.data) : [];
   // Conserva en la lista las categorías y el material actuales aunque estén archivados.
   const extraCats = initial?.categories.filter((c) => !tree.some((t) => t.id === c.id)) ?? [];
-  const extraMat = initial?.material && mats && !mats.some((m) => m.id === initial.material!.id) ? [initial.material] : [];
+  const current = initial?.material ?? request?.proposedMaterial ?? null;
+  const extraMat = current && mats && !mats.some((m) => m.id === current.id) ? [current] : [];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -41,7 +55,9 @@ export function ComponentForm({ initial, onSaved, onCancel }: { initial?: Compon
     const saved = await form.run(() =>
       initial
         ? api<ComponentDetail>(`/catalog/components/${initial.id}`, { method: 'PATCH', json: body })
-        : api<ComponentDetail>('/catalog/components', { method: 'POST', json: body }),
+        : request
+          ? api<ComponentDetail>(`/catalog/component-requests/${request.id}/approve`, { method: 'POST', json: body })
+          : api<ComponentDetail>('/catalog/components', { method: 'POST', json: body }),
     );
     if (saved) onSaved(saved);
   }
@@ -51,7 +67,10 @@ export function ComponentForm({ initial, onSaved, onCancel }: { initial?: Compon
   return (
     <Card className="p-5">
       <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2" noValidate>
-        <h2 className="text-base font-semibold sm:col-span-2">{initial ? d.catalog.editComponent : d.catalog.newComponent}</h2>
+        <div className="sm:col-span-2">
+          <h2 className="text-base font-semibold">{initial ? d.catalog.editComponent : request ? d.catalog.approveRequestTitle : d.catalog.newComponent}</h2>
+          {request && <p className="mt-1 text-sm text-slate-600">{d.catalog.approveRequestHelp}</p>}
+        </div>
         <Field label={d.catalog.modularCode} hint={d.catalog.autoCodeHint} error={err('modularCode')}>
           {(id, desc) => <Input id={id} aria-describedby={desc} maxLength={40} value={modularCode} onChange={(e) => setModularCode(e.target.value)} />}
         </Field>

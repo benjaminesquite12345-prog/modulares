@@ -6,7 +6,7 @@ import { Alert, PageHeader } from '@/components/ui';
 import { useSession } from '@/components/session';
 import { useI18n } from '@/i18n';
 
-/** Biblioteca: pestañas comunes a componentes, categorías, materiales y propuestas. */
+/** Biblioteca: pestañas comunes a componentes, categorías, materiales, familias, solicitudes y propuestas. */
 export default function LibraryLayout({ children }: { children: ReactNode }) {
   const { can } = useSession();
   const { d } = useI18n();
@@ -16,14 +16,20 @@ export default function LibraryLayout({ children }: { children: ReactNode }) {
     { href: '/app/biblioteca', label: d.catalog.tabs.components },
     { href: '/app/biblioteca/categorias', label: d.catalog.tabs.categories },
     { href: '/app/biblioteca/materiales', label: d.catalog.tabs.materials },
-    ...(can('catalog.manage') || can('catalog.propose') ? [{ href: '/app/biblioteca/propuestas', label: d.catalog.tabs.proposals }] : []),
+    { href: '/app/biblioteca/familias', label: d.catalog.tabs.families },
+    ...(can('catalog.manage') || can('catalog.propose')
+      ? [
+          { href: '/app/biblioteca/solicitudes', label: d.catalog.tabs.requests },
+          { href: '/app/biblioteca/propuestas', label: d.catalog.tabs.proposals },
+        ]
+      : []),
   ];
   return (
     <>
       <PageHeader title={d.catalog.title} subtitle={d.catalog.subtitle} />
       <nav aria-label={d.catalog.title} className="mb-5 flex flex-wrap gap-1 border-b border-slate-200">
         {tabs.map((t) => {
-          const on = path === t.href || (t.href === '/app/biblioteca' && path.startsWith('/app/biblioteca/componentes'));
+          const on = path === t.href || (t.href !== '/app/biblioteca' && path.startsWith(`${t.href}/`)) || (t.href === '/app/biblioteca' && path.startsWith('/app/biblioteca/componentes'));
           return (
             <Link
               key={t.href}

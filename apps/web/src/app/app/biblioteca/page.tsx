@@ -5,7 +5,7 @@ import type { ComponentSummary } from '@modulares/contracts';
 import { Alert, Badge, Button, Card, Input, Select } from '@/components/ui';
 import { useSession } from '@/components/session';
 import { api, ApiError } from '@/lib/api';
-import { asTree, formatDimensions, useCategories, useMaterials } from '@/lib/catalog';
+import { asTree, formatDimensions, useCategories, useFamilies, useMaterials } from '@/lib/catalog';
 import { errorMessage, useI18n } from '@/i18n';
 
 /** Lista de componentes con búsqueda básica (la biblioteca completa llega en la Parte 4). */
@@ -15,18 +15,27 @@ export default function ComponentsPage() {
   const manage = can('catalog.manage');
   const cats = useCategories('ACTIVE');
   const mats = useMaterials();
+  const fams = useFamilies();
   const [q, setQ] = useState('');
+  const [familyId, setFamilyId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [materialId, setMaterialId] = useState('');
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE');
   const [rows, setRows] = useState<ComponentSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Enlace desde Familias: /app/biblioteca?familyId=…
+  useEffect(() => {
+    const f = new URLSearchParams(window.location.search).get('familyId');
+    if (f) setFamilyId(f);
+  }, []);
+
   useEffect(() => {
     const params = new URLSearchParams({ status });
     if (q.trim()) params.set('q', q.trim());
     if (categoryId) params.set('categoryId', categoryId);
     if (materialId) params.set('materialId', materialId);
+    if (familyId) params.set('familyId', familyId);
     const t = setTimeout(() => {
       api<ComponentSummary[]>(`/catalog/components?${params}`)
         .then((r) => {
@@ -39,13 +48,13 @@ export default function ComponentsPage() {
         });
     }, 250);
     return () => clearTimeout(t);
-  }, [q, categoryId, materialId, status, d]);
+  }, [q, categoryId, materialId, familyId, status, d]);
 
-  const filtered = q || categoryId || materialId || status === 'ARCHIVED';
+  const filtered = q || categoryId || materialId || familyId || status === 'ARCHIVED';
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 lg:grid-cols-[2fr_1fr_1fr_auto_auto]">
+      <div className="grid gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr_auto_auto]">
         <Input type="search" aria-label={d.catalog.searchComponents} placeholder={d.catalog.searchComponents} value={q} onChange={(e) => setQ(e.target.value)} />
         <Select aria-label={d.catalog.categories} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           <option value="">{d.catalog.allCategories}</option>
@@ -54,6 +63,10 @@ export default function ComponentsPage() {
         <Select aria-label={d.catalog.material} value={materialId} onChange={(e) => setMaterialId(e.target.value)}>
           <option value="">{d.catalog.allMaterials}</option>
           {(mats ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </Select>
+        <Select aria-label={d.catalog.family} value={familyId} onChange={(e) => setFamilyId(e.target.value)}>
+          <option value="">{d.catalog.allFamilies}</option>
+          {(fams ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </Select>
         <div role="group" aria-label={d.catalog.status} className="flex gap-1">
           {(['ACTIVE', 'ARCHIVED'] as const).map((s) => (
@@ -69,6 +82,11 @@ export default function ComponentsPage() {
         )}
       </div>
       {error && <Alert>{error}</Alert>}
+      {can('catalog.propose') && !manage && (
+        <p className="text-sm">
+          <Link href="/app/biblioteca/solicitudes" className="text-brand-700 hover:underline">{d.catalog.missingComponent} →</Link>
+        </p>
+      )}
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">

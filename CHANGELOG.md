@@ -1,5 +1,14 @@
 # Changelog
 
+## Fase 2 — Parte 3: familias, compatibilidades y solicitudes (29/11/2026)
+
+- Tablas `furniture_families`, `component_compatibilities` y `component_requests` (Documento 03 §5), con aislamiento por empresa, sin borrado, estados válidos y relaciones solo dentro de la misma empresa.
+- Familias de mobiliario: solo el administrador las crea, edita, archiva y recupera. La pantalla sugiere los seis nombres del Documento 03; el administrador escribe el código (Q-9).
+- Compatibilidades componente ↔ familia: permiso nuevo `catalog.compatibility.manage` para diseñador y administrador. Solo existen las que marca una persona; quitarlas las archiva y todo queda en la auditoría.
+- La lista de componentes filtra por familia compatible y cada familia muestra cuántos componentes tiene.
+- Solicitudes de componentes faltantes: el diseñador las envía (nombre, descripción, material y medidas sugeridas); el administrador las rechaza con motivo o completa los datos y, al guardar, se crea el componente oficial y la solicitud queda aprobada en una sola operación.
+- 7 pruebas de API, 3 de base de datos, 1 de permisos y 5 de pantallas nuevas.
+
 ## Publicación de revisión (29/11/2026)
 
 - **Modo revisión, solo Render:** `render.yaml` crea servicio y base de datos gratuitos; el código de acceso se muestra en pantalla (`MAIL_TRANSPORT=screen`, solo tras contraseña correcta) y los archivos se guardan en la base de datos (`STORAGE_DRIVER=db`, tabla `file_blobs` con RLS). Recuperar contraseña queda en manos del administrador.
