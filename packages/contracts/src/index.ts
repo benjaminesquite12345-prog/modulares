@@ -92,7 +92,11 @@ export const auditQuerySchema = z.object({
 /** Límites de archivos de la Fase 1 (configurables más adelante por plan). */
 export const FILE_LIMITS = {
   maxBytes: 20 * 1024 * 1024,
-  allowedMime: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as readonly string[],
+  /** Los modelos de SketchUp suelen pesar más: hasta 50 MB (límite por archivo del almacenamiento gratuito). */
+  maxBytesByMime: { 'application/vnd.sketchup.skp': 50 * 1024 * 1024 } as Readonly<Record<string, number>>,
+  /** Tope absoluto de una subida (el mayor de los anteriores). */
+  uploadMaxBytes: 50 * 1024 * 1024,
+  allowedMime: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'application/vnd.sketchup.skp'] as readonly string[],
 };
 
 export interface MeResponse {
@@ -241,13 +245,13 @@ export const COMPONENT_FILE_TYPES = ['PHOTO', 'DRAWING', 'MODEL_3D'] as const;
 export type ComponentFileType = (typeof COMPONENT_FILE_TYPES)[number];
 
 /**
- * Tipos de archivo aceptados por clase. MODEL_3D queda vacío hasta confirmar
- * los formatos (Q-7); DWG/DXF de dibujos también están pendientes.
+ * Tipos de archivo aceptados por clase. Modelo 3D: SketchUp (.skp), confirmado
+ * por el cliente (Q-7). DWG/DXF de dibujos siguen pendientes.
  */
 export const COMPONENT_FILE_MIME: Record<ComponentFileType, readonly string[]> = {
   PHOTO: ['image/png', 'image/jpeg', 'image/webp'],
   DRAWING: ['application/pdf', 'image/png', 'image/jpeg'],
-  MODEL_3D: [],
+  MODEL_3D: ['application/vnd.sketchup.skp'],
 };
 
 export const componentFileLinkSchema = z.object({

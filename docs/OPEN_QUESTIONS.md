@@ -11,5 +11,5 @@ Aquí se registran las que afectan a la fase en curso.
 | Q-4 | Política de aprobación de nuevas versiones de cotización (C-3) | Fase 6 | — |
 | Q-5 | Escaneo antivirus de archivos subidos | Producción | No disponible en Fase 1: se valida tipo real, extensión y tamaño; queda pendiente elegir servicio |
 | Q-6 | Validar el adaptador S3 con el proveedor real de almacenamiento | Despliegue | Implementado; probado solo el almacenamiento local |
-| Q-7 | Formatos de modelo 3D (p. ej. GLB, STEP, SKP) y dibujo editable (DWG, DXF) para fichas de componentes | Fase 2 | Se aceptan fotos (PNG, JPEG, WEBP) y dibujos en PDF, PNG o JPEG. Los modelos 3D no se pueden subir hasta confirmar el formato |
+| Q-7 | Dibujo editable (DWG, DXF) para fichas de componentes; formato para la vista 3D en la aplicación | Fase 2 / Fase 3 | Modelo 3D: **SketchUp (.skp), confirmado por el cliente el 29/11/2026**; se guarda y descarga. La vista 3D en el navegador necesitará una conversión (p. ej. a GLB) en la Fase 3. Dibujos: PDF, PNG o JPEG |
 | Q-8 | ¿El código de fabricación puede repetirse entre componentes? | Fase 2 | Se trata como único por empresa (sin distinguir mayúsculas), igual que el código MODULARES |

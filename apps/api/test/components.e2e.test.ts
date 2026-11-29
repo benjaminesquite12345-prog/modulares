@@ -15,6 +15,7 @@ afterAll(async () => {
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+const SKP = Buffer.concat([Buffer.from([0xff, 0xfe, 0xff, 0x0e]), Buffer.from('SketchUp Model', 'utf16le'), Buffer.alloc(64)]);
 
 async function setup() {
   const admin = await createCompanyWithUser('ADMIN');
@@ -117,6 +118,15 @@ describe('componentes', () => {
 
     expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: pdf.id, fileType: 'PHOTO' })).body.code).toBe('FILE_TYPE_NOT_ALLOWED_FOR_SLOT');
     expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: pdf.id, fileType: 'MODEL_3D' })).body.code).toBe('FILE_TYPE_NOT_ALLOWED_FOR_SLOT');
+    // SketchUp: el navegador lo envía como genérico; se reconoce por su contenido.
+    const skp = await t.A.post('/api/files').set(CSRF).attach('file', SKP, { filename: 'modelo.skp', contentType: 'application/octet-stream' });
+    expect(skp.status).toBe(201);
+    expect(skp.body.mimeType).toBe('application/vnd.sketchup.skp');
+    expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: skp.body.id, fileType: 'MODEL_3D' })).status).toBe(201);
+    expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: skp.body.id, fileType: 'PHOTO' })).body.code).toBe('FILE_TYPE_NOT_ALLOWED_FOR_SLOT');
+    // Un PDF renombrado a .skp no pasa.
+    const fake = await t.A.post('/api/files').set(CSRF).attach('file', PDF, { filename: 'falso.skp', contentType: 'application/octet-stream' });
+    expect(fake.body.code).toBe('FILE_TYPE_NOT_ALLOWED');
     expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: png.id, fileType: 'PHOTO' })).status).toBe(201);
     expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: pdf.id, fileType: 'DRAWING', versionLabel: 'Rev. A' })).status).toBe(201);
     expect((await t.A.post(`/api/catalog/components/${c.id}/files`).set(CSRF).send({ fileId: png.id, fileType: 'PHOTO' })).body.code).toBe('FILE_ALREADY_ATTACHED');
@@ -124,6 +134,7 @@ describe('componentes', () => {
     const detail = (await t.D.get(`/api/catalog/components/${c.id}`)).body;
     expect(detail.files.map((f: { fileType: string; isPrimary: boolean }) => [f.fileType, f.isPrimary])).toEqual([
       ['DRAWING', true],
+      ['MODEL_3D', true],
       ['PHOTO', true],
     ]);
     const photo = detail.files.find((f: { fileType: string }) => f.fileType === 'PHOTO');
@@ -142,7 +153,7 @@ describe('componentes', () => {
     expect(photos.map((f: { fileId: string; isPrimary: boolean }) => [f.fileId, f.isPrimary])).toEqual([[png2.id, true], [png.id, false]]);
 
     expect((await t.A.post(`/api/catalog/components/${c.id}/files/${photo.id}/remove`).set(CSRF).send({})).status).toBe(204);
-    expect((await t.D.get(`/api/catalog/components/${c.id}`)).body.files).toHaveLength(2);
+    expect((await t.D.get(`/api/catalog/components/${c.id}`)).body.files).toHaveLength(3);
     expect((await t.D.get(`/api/catalog/components/${c.id}/files/${photo.id}/url`)).status).toBe(404);
   });
 });

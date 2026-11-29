@@ -32,7 +32,7 @@ export class FilesController {
 
   @Post()
   @RequirePermissions(PERMISSIONS.FILES_UPLOAD)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: FILE_LIMITS.maxBytes, files: 1 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: FILE_LIMITS.uploadMaxBytes, files: 1 } }))
   upload(@Auth() a: AuthContext, @UploadedFile() file: UploadedBinary | undefined, @Req() req: Request) {
     return this.files.upload(a, file, clientMeta(req));
   }

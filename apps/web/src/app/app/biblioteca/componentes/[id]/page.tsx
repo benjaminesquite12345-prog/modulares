@@ -160,7 +160,7 @@ export default function ComponentSheet({ params }: { params: Promise<{ id: strin
                       inputs.current[type] = el;
                     }}
                     type="file"
-                    accept={accepts.join(',')}
+                    accept={[...accepts, ...(type === 'MODEL_3D' ? ['.skp'] : [])].join(',')}
                     className="sr-only"
                     aria-label={`${d.catalog.upload}: ${d.catalog.fileSections[type]}`}
                     onChange={(e) => e.target.files?.[0] && upload(type, e.target.files[0])}

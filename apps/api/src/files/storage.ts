@@ -104,11 +104,15 @@ export class S3Storage implements StorageAdapter {
 }
 
 /** Detecta el tipo real por los primeros bytes; no se confía en lo que declara el navegador. */
+const SKP_MAGIC = Buffer.concat([Buffer.from([0xff, 0xfe, 0xff, 0x0e]), Buffer.from('SketchUp Model', 'utf16le')]);
+
 export function sniffMime(buf: Buffer): string | null {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length >= 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
   if (buf.length >= 5 && buf.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  // SketchUp: FF FE FF 0E seguido de «SketchUp Model» en UTF-16LE (PRONOM fmt/1264 y siguientes).
+  if (buf.length >= SKP_MAGIC.length && buf.subarray(0, SKP_MAGIC.length).equals(SKP_MAGIC)) return 'application/vnd.sketchup.skp';
   return null;
 }
 
@@ -117,4 +121,10 @@ export const EXTENSIONS: Record<string, string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],
   'image/webp': ['.webp'],
   'application/pdf': ['.pdf'],
+  'application/vnd.sketchup.skp': ['.skp'],
+};
+
+/** Tipos que los navegadores no reconocen y envían como genéricos; se identifican por su contenido. */
+export const GENERIC_DECLARED: Record<string, string[]> = {
+  'application/vnd.sketchup.skp': ['', 'application/octet-stream', 'application/vnd.sketchup.skp'],
 };

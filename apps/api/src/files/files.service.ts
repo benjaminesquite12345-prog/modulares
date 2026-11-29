@@ -10,7 +10,7 @@ import { AppError, Errors } from '../common/errors';
 import type { AuthContext } from '../common/request';
 import { DB } from '../database/database.module';
 import type { Meta } from '../identity/auth.service';
-import { EXTENSIONS, sniffMime, type StorageAdapter } from './storage';
+import { EXTENSIONS, GENERIC_DECLARED, sniffMime, type StorageAdapter } from './storage';
 
 export const STORAGE = Symbol('STORAGE');
 export const URL_TTL_SECONDS = 300;
@@ -32,10 +32,14 @@ export class FilesService {
 
   async upload(a: AuthContext, f: UploadedBinary | undefined, meta: Meta) {
     if (!f) throw new AppError(HttpStatus.BAD_REQUEST, 'FILE_REQUIRED', 'No se recibió ningún archivo');
-    if (f.size > FILE_LIMITS.maxBytes) throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'FILE_TOO_LARGE', 'El archivo supera 20 MB');
     const real = sniffMime(f.buffer);
+    const max = (real && FILE_LIMITS.maxBytesByMime[real]) || FILE_LIMITS.maxBytes;
+    if (f.size > max) {
+      throw new AppError(HttpStatus.PAYLOAD_TOO_LARGE, 'FILE_TOO_LARGE', `El archivo supera ${max / 1024 / 1024} MB`, { maxMb: max / 1024 / 1024 });
+    }
     const ext = path.extname(f.originalname).toLowerCase();
-    if (!real || !FILE_LIMITS.allowedMime.includes(real) || real !== f.mimetype || !EXTENSIONS[real]?.includes(ext)) {
+    const declaredOk = real === f.mimetype || (real !== null && GENERIC_DECLARED[real]?.includes(f.mimetype));
+    if (!real || !FILE_LIMITS.allowedMime.includes(real) || !declaredOk || !EXTENSIONS[real]?.includes(ext)) {
       throw new AppError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, 'FILE_TYPE_NOT_ALLOWED', 'Tipo de archivo no permitido o no coincide con su contenido');
     }
     const now = new Date();

@@ -7,6 +7,7 @@
 - Correo por la API HTTPS de Brevo (el plan gratuito de Render bloquea los puertos SMTP).
 - S3 compatible con Supabase Storage; variables vacías cuentan como no definidas.
 - Guía para no técnicos en `docs/publicar.md`.
+- Modelo 3D en SketchUp (.skp, confirmado por el cliente): se reconoce por su contenido, hasta 50 MB; se descarga para abrirlo en SketchUp.
 
 ## Fase 2 — Parte 2: fichas de componentes (29/11/2026)
 
