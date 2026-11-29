@@ -1,22 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { E2E_ADMIN_PASSWORD } from './global-setup';
-import { codeFor, lastMail, mailCount } from './mail';
+import { lastMail } from './mail';
+import { ADMIN_A, signIn } from './helpers';
 
-const ADMIN_A = { user: 'admin.demo', email: 'admin.demo@demo.modulares.local' };
 const ADMIN_B = { user: 'admin.demob', email: 'admin.demob@demo.modulares.local' };
 const ANA = { name: 'Ana López', user: 'ana.e2e', email: 'ana.e2e@test.local', password: 'clave-ana-2026' };
-
-async function signIn(page: Page, id: string, email: string, password: string) {
-  const before = mailCount(email);
-  await page.goto('/ingresar');
-  await page.getByLabel('Usuario o correo electrónico').fill(id);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar' }).click();
-  await expect(page.getByRole('heading', { name: 'Verificación en dos pasos' })).toBeVisible();
-  await page.getByLabel('Código').fill(await codeFor(email, before));
-  await page.getByRole('button', { name: 'Verificar' }).click();
-  await page.waitForURL('**/app');
-}
 
 test.describe.serial('Fase 1 de punta a punta', () => {
   test('una persona se registra y confirma su correo', async ({ page }) => {
@@ -79,10 +67,10 @@ test.describe.serial('Fase 1 de punta a punta', () => {
     await expect(page.getByText('Diseñador', { exact: true })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Principal' }).first();
     await expect(nav.getByRole('link', { name: 'Usuarios' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: /Biblioteca/ })).toContainText('Fase 2');
+    await expect(nav.getByRole('link', { name: /Módulos/ })).toContainText('Fase 3');
 
-    await page.goto('/app/biblioteca');
-    await expect(page.getByRole('heading', { name: 'Disponible en la Fase 2' })).toBeVisible();
+    await page.goto('/app/modulos');
+    await expect(page.getByRole('heading', { name: 'Disponible en la Fase 3' })).toBeVisible();
 
     // La restricción no depende de ocultar el menú: la URL directa tampoco funciona.
     await page.goto('/app/admin/usuarios');

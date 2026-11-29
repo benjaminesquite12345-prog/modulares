@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 2 — Parte 1: materiales y categorías (29/11/2026)
+
+- Tablas `materials`, `component_categories` (árbol ilimitado) y `component_category_proposals`, con aislamiento por empresa, sin borrado y estados válidos.
+- La base de datos impide que una categoría cuelgue de otra empresa o de sí misma; el servidor impide ciclos en el árbol.
+- Permisos nuevos: `catalog.read` (administrador, supervisor, diseñador), `catalog.manage` (solo administrador) y `catalog.propose` (diseñador). La asesora de ventas no ve el catálogo.
+- Pantallas de Biblioteca: materiales (buscar, crear, editar, archivar, recuperar), categorías en árbol y propuestas.
+- El diseñador propone categorías; el administrador las aprueba fijando el código o las rechaza con motivo.
+- Todo cambio queda en la auditoría. Sin medidas ni precios precargados.
+- 9 pruebas de API, 4 de base de datos y 5 de pantallas nuevas.
+
 ## Fase 1 — Parte 5: pruebas de pantallas y cierre (29/11/2026)
 
 - 11 pruebas que recorren las pantallas con un navegador real (Playwright): registro, aprobación, aislamiento entre empresas, permisos, idioma, cierre de sesión, bloqueo, empresa y recuperación de contraseña.

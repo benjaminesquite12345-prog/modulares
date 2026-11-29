@@ -100,3 +100,96 @@ export interface MeResponse {
   membership: { id: string; companyId: string; companyName: string; isDemo: boolean; role: (typeof ROLE_CODES)[number] };
   permissions: string[];
 }
+
+/* ───────────── Fase 2 — Catálogos ───────────── */
+
+export const CATALOG_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
+export type CatalogStatus = (typeof CATALOG_STATUSES)[number];
+
+/** Código administrable: letras, números, guion y guion bajo; se guarda en mayúsculas. */
+const catalogCode = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .transform((v) => v.toUpperCase());
+
+const optionalText = z
+  .string()
+  .trim()
+  .max(2000)
+  .optional()
+  .nullable()
+  .transform((v) => (v ? v : null));
+
+export const materialInputSchema = z.object({
+  code: catalogCode(30),
+  name: z.string().trim().min(2).max(150),
+  description: optionalText,
+});
+export type MaterialInput = z.infer<typeof materialInputSchema>;
+
+export const categoryInputSchema = z.object({
+  code: catalogCode(20),
+  name: z.string().trim().min(2).max(150),
+  description: optionalText,
+  parentId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  sortOrder: z.coerce.number().int().min(0).max(100000).default(0),
+});
+export type CategoryInput = z.infer<typeof categoryInputSchema>;
+
+export const categoryProposalInputSchema = z.object({
+  name: z.string().trim().min(2).max(150),
+  description: optionalText,
+  parentId: z.uuid().nullable().optional().transform((v) => v ?? null),
+});
+export type CategoryProposalInput = z.infer<typeof categoryProposalInputSchema>;
+
+/** Al aprobar, el administrador fija el código y puede ajustar nombre y ubicación. */
+export const categoryProposalApproveSchema = z.object({
+  code: catalogCode(20),
+  name: z.string().trim().min(2).max(150).optional(),
+  parentId: z.uuid().nullable().optional(),
+});
+
+export const reviewNoteSchema = z.object({ note: z.string().trim().min(3).max(500) });
+
+export const catalogListQuerySchema = z.object({
+  status: z.enum([...CATALOG_STATUSES, 'ALL']).default('ACTIVE'),
+  q: z.string().trim().max(100).optional(),
+});
+
+export interface MaterialView {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  status: CatalogStatus;
+  updatedAt: string;
+}
+
+export interface CategoryView {
+  id: string;
+  parentId: string | null;
+  code: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  status: CatalogStatus;
+}
+
+export interface CategoryProposalView {
+  id: string;
+  parentId: string | null;
+  parentName: string | null;
+  name: string;
+  description: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  proposedBy: { id: string; fullName: string };
+  reviewNote: string | null;
+  createdCategoryId: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}

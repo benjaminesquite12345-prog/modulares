@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   index,
   inet,
@@ -270,4 +271,72 @@ export const fileVersions = pgTable(
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('file_versions_file_version_uq').on(t.fileId, t.versionNumber)],
+);
+
+/*
+ * Fase 2 — Catálogos (Documento 03 §5, Documento 04 §5).
+ * Materiales y categorías son administrables por empresa. Nada se borra:
+ * se archivan (status = ARCHIVED). Ningún dato de fabricación viene precargado.
+ */
+
+export const materials = pgTable(
+  'materials',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    code: varchar('code', { length: 30 }).notNull(),
+    name: varchar('name', { length: 150 }).notNull(),
+    description: text('description'),
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [uniqueIndex('materials_company_code_uq').on(t.companyId, sql`lower(${t.code})`)],
+);
+
+export const componentCategories = pgTable(
+  'component_categories',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    /** Árbol ilimitado: nulo = categoría raíz. */
+    parentId: uuid('parent_id').references((): AnyPgColumn => componentCategories.id, { onDelete: 'restrict' }),
+    /** También sirve de prefijo para el código MODULARES automático de componentes. */
+    code: varchar('code', { length: 20 }).notNull(),
+    name: varchar('name', { length: 150 }).notNull(),
+    description: text('description'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    uniqueIndex('component_categories_company_code_uq').on(t.companyId, sql`lower(${t.code})`),
+    index('component_categories_parent_idx').on(t.companyId, t.parentId),
+  ],
+);
+
+export const componentCategoryProposals = pgTable(
+  'component_category_proposals',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    proposedBy: uuid('proposed_by').notNull(),
+    parentId: uuid('parent_id').references(() => componentCategories.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 150 }).notNull(),
+    description: text('description'),
+    /** PENDING | APPROVED | REJECTED */
+    status: varchar('status', { length: 20 }).notNull().default('PENDING'),
+    reviewedBy: uuid('reviewed_by'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewNote: varchar('review_note', { length: 500 }),
+    /** Categoría creada al aprobar. */
+    createdCategoryId: uuid('created_category_id').references(() => componentCategories.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('category_proposals_company_status_idx').on(t.companyId, t.status, t.createdAt)],
 );

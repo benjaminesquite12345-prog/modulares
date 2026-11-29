@@ -19,6 +19,8 @@ import { CompanyController } from './company/company.controller';
 import { FilesController } from './files/files.controller';
 import { FilesService, STORAGE } from './files/files.service';
 import { LocalStorage, S3Storage } from './files/storage';
+import { CatalogController } from './catalog/catalog.controller';
+import { CatalogService } from './catalog/catalog.service';
 
 function storageFor(cfg: AppConfig) {
   if (cfg.STORAGE_DRIVER === 's3') {
@@ -46,7 +48,7 @@ export function buildAppModule(cfg: AppConfig) {
         skipIf: () => cfg.THROTTLE_DISABLED || (cfg.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on'),
       }),
     ],
-    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController],
+    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController, CatalogController],
     providers: [
       AuditService,
       MailService,
@@ -54,6 +56,7 @@ export function buildAppModule(cfg: AppConfig) {
       AuthService,
       MembershipsService,
       FilesService,
+      CatalogService,
       { provide: STORAGE, useValue: storageFor(cfg) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: AuthGuard },

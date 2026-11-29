@@ -16,7 +16,7 @@ export const ROLE_NAMES: Record<RoleCode, { es: string; en: string }> = {
   SALES_ADVISOR: { es: 'Asesora de ventas', en: 'Sales advisor' },
 };
 
-/** Permisos implementados en la Fase 1. Las fases siguientes añaden los suyos. */
+/** Permisos por fase. Cada fase añade los suyos. */
 export const PERMISSIONS = {
   USERS_READ: 'users.read',
   USERS_APPROVE: 'users.approve',
@@ -27,6 +27,10 @@ export const PERMISSIONS = {
   COMPANY_SETTINGS_UPDATE: 'company.settings.update',
   FILES_UPLOAD: 'files.upload',
   FILES_READ: 'files.read',
+  // Fase 2 — Catálogos
+  CATALOG_READ: 'catalog.read',
+  CATALOG_MANAGE: 'catalog.manage',
+  CATALOG_PROPOSE: 'catalog.propose',
 } as const;
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as PermissionCode[];
@@ -41,17 +45,23 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
   'company.settings.update': 'Modificar la configuración de la empresa',
   'files.upload': 'Subir archivos',
   'files.read': 'Descargar archivos autorizados',
+  'catalog.read': 'Consultar la biblioteca: materiales, categorías y componentes',
+  'catalog.manage': 'Crear, editar y archivar materiales, categorías y componentes oficiales',
+  'catalog.propose': 'Proponer categorías y solicitar componentes faltantes',
 };
 
 /**
- * Matriz rol × permiso de la Fase 1.
- * Documento 01 §3: solo el Administrador principal administra usuarios y
+ * Matriz rol × permiso.
+ * Fase 1 — Documento 01 §3: solo el Administrador principal administra usuarios y
  * consulta la auditoría completa (§19).
+ * Fase 2 — Documento 04 §5: solo el administrador crea el catálogo oficial; el
+ * diseñador consulta y propone; el supervisor no modifica el catálogo general
+ * (§8.2) y la asesora de ventas no ve componentes internos (§8).
  */
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   ADMIN: ALL_PERMISSIONS,
-  SUPERVISOR: ['company.settings.read', 'files.upload', 'files.read'],
-  DESIGNER: ['company.settings.read', 'files.upload', 'files.read'],
+  SUPERVISOR: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read'],
+  DESIGNER: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read', 'catalog.propose'],
   SALES_ADVISOR: ['company.settings.read', 'files.upload', 'files.read'],
 };
 
@@ -89,7 +99,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: 'support', href: '/app/soporte', phase: 8, roles: ALL_ROLES },
 ];
 
-export const CURRENT_PHASE = 1;
+export const CURRENT_PHASE = 2;
 
 export function navForRole(role: RoleCode): Array<NavItem & { available: boolean }> {
   return NAV_ITEMS.filter((i) => i.roles.includes(role)).map((i) => ({

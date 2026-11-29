@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { runMigrations } from '../src/scripts/migrate';
 import { seedSystem } from '../src/scripts/seed';
+import { ROLE_CODES, ROLE_PERMISSIONS } from '@modulares/permissions';
 
 /**
  * Pruebas de seguridad de la base de datos contra PostgreSQL real.
@@ -106,11 +107,42 @@ describe('restricciones de identidad', () => {
     const r = await owner.query(`
       select r.code, count(rp.permission_id)::int as n from roles r
       left join role_permissions rp on rp.role_id = r.id where r.company_id is null group by r.code order by r.code`);
-    expect(r.rows).toEqual([
-      { code: 'ADMIN', n: 9 },
-      { code: 'DESIGNER', n: 3 },
-      { code: 'SALES_ADVISOR', n: 3 },
-      { code: 'SUPERVISOR', n: 3 },
-    ]);
+    // La semilla refleja exactamente la matriz de @modulares/permissions.
+    expect(r.rows).toEqual(
+      [...ROLE_CODES].sort().map((code) => ({ code, n: ROLE_PERMISSIONS[code].length })),
+    );
+    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(12);
+  });
+});
+
+describe('catálogo (Fase 2)', () => {
+  const uid = '00000000-0000-0000-0000-000000000001';
+
+  it('materiales y categorías quedan aislados por empresa y no se pueden borrar', async () => {
+    await owner.query(`insert into materials (company_id, code, name, created_by) values ($1,'M1','Material A',$3), ($2,'M1','Material B',$3)`, [companyA, companyB, uid]);
+    const r = await asTenant(companyA, () => app.query('select name from materials'));
+    expect(r.rows.map((x) => x.name)).toEqual(['Material A']);
+    await expect(app.query('delete from materials')).rejects.toThrow(/permission denied/);
+    await expect(app.query('delete from component_categories')).rejects.toThrow(/permission denied/);
+  });
+
+  it('el código es único por empresa sin importar mayúsculas', async () => {
+    await expect(
+      owner.query(`insert into materials (company_id, code, name, created_by) values ($1,'m1','Repetido',$2)`, [companyA, uid]),
+    ).rejects.toThrow(/materials_company_code_uq/);
+  });
+
+  it('una categoría no puede colgar de una categoría de otra empresa ni de sí misma', async () => {
+    const b = await owner.query(`insert into component_categories (company_id, code, name, created_by) values ($1,'RB','Raíz B',$2) returning id`, [companyB, uid]);
+    await expect(
+      owner.query(`insert into component_categories (company_id, parent_id, code, name, created_by) values ($1,$2,'HA','Hija A',$3)`, [companyA, b.rows[0].id, uid]),
+    ).rejects.toThrow(/misma empresa/);
+    await expect(
+      owner.query(`update component_categories set parent_id = id where id = $1`, [b.rows[0].id]),
+    ).rejects.toThrow(/not_self_parent|misma empresa/);
+  });
+
+  it('los estados solo admiten valores válidos', async () => {
+    await expect(owner.query(`update materials set status='BORRADO'`)).rejects.toThrow(/materials_status_ck/);
   });
 });

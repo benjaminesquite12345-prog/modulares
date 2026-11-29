@@ -24,9 +24,20 @@ describe('matriz de permisos', () => {
     expect(keys).not.toContain('audit');
   });
 
+  it('solo ADMIN gestiona el catálogo; la asesora de ventas no lo ve', () => {
+    for (const role of ROLE_CODES) expect(roleHasPermission(role, 'catalog.manage')).toBe(role === 'ADMIN');
+    expect(roleHasPermission('DESIGNER', 'catalog.propose')).toBe(true);
+    expect(roleHasPermission('SUPERVISOR', 'catalog.propose')).toBe(false);
+    expect(roleHasPermission('SUPERVISOR', 'catalog.read')).toBe(true);
+    expect(roleHasPermission('SALES_ADVISOR', 'catalog.read')).toBe(false);
+    expect(navForRole('SALES_ADVISOR').map((i) => i.key)).not.toContain('library');
+  });
+
   it('las secciones de fases futuras se marcan como no disponibles', () => {
     const lib = navForRole('DESIGNER').find((i) => i.key === 'library');
-    expect(lib?.available).toBe(false);
+    expect(lib?.available).toBe(true);
+    const modules = navForRole('DESIGNER').find((i) => i.key === 'modules');
+    expect(modules?.available).toBe(false);
     const dash = navForRole('DESIGNER').find((i) => i.key === 'dashboard');
     expect(dash?.available).toBe(true);
   });

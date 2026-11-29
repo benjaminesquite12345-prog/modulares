@@ -15,6 +15,20 @@
       "when": 1795907455516,
       "tag": "0001_fase1_seguridad",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795914655790,
+      "tag": "0002_fase2_materiales_categorias",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795914656502,
+      "tag": "0003_fase2_seguridad",
+      "breakpoints": true
     }
   ]
 }
