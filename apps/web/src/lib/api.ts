@@ -50,7 +50,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   }
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { code?: string; message?: string; details?: unknown };
-    throw new ApiError(res.status, data.code ?? 'UNKNOWN', data.message ?? res.statusText, data.details);
+    throw new ApiError(res.status, data.code ?? (res.status === 429 ? 'TOO_MANY_REQUESTS' : 'UNKNOWN'), data.message ?? res.statusText, data.details);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

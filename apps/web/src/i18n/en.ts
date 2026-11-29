@@ -103,6 +103,8 @@ export const en: Dict = {
     LAST_ADMIN: 'The company must keep at least one active administrator.',
     INVALID_STATE: 'This action is not available in the current state.',
     NOT_FOUND: 'Item not found.',
+    TOO_MANY_REQUESTS: 'Too many requests in a row. Wait a minute and try again.',
+    API_UNAVAILABLE: 'The server is not available right now. Try again in a few minutes.',
     UNKNOWN: 'An unexpected error occurred.',
   },
 };

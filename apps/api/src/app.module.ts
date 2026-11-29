@@ -43,7 +43,7 @@ export function buildAppModule(cfg: AppConfig) {
       ThrottlerModule.forRoot({
         throttlers: [{ ttl: 60_000, limit: cfg.THROTTLE_LIMIT }],
         // Las pruebas automáticas desactivan el límite de frecuencia; se prueba aparte.
-        skipIf: () => cfg.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on',
+        skipIf: () => cfg.THROTTLE_DISABLED || (cfg.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on'),
       }),
     ],
     controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController],

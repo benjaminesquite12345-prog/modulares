@@ -79,3 +79,20 @@ NEXT_PUBLIC_DEFAULT_COMPANY_SLUG=demo pnpm --filter @modulares/web dev   # http:
 Con `pnpm db:seed:demo` puedes entrar como `admin.demo` con la contraseña de `DEMO_ADMIN_PASSWORD`.
 El código de acceso llega a Mailpit (http://localhost:8025). Sin Docker, usa `MAIL_TRANSPORT=file`
 y los correos se guardan como texto en `MAIL_FILE_DIR`.
+
+La web reenvía `/api/*` a la API en tiempo de ejecución (`apps/web/src/app/api/[...path]/route.ts`).
+La dirección de la API se lee de `API_URL` al arrancar (por defecto `http://localhost:4000`), así que
+la misma compilación sirve para cualquier entorno.
+
+**Nota de despliegue:** la limitación de intentos usa la IP del cliente que llega en `x-forwarded-for`.
+En producción, ese encabezado debe fijarlo el balanceador o proxy del alojamiento, no el navegador.
+
+## Pruebas de pantallas (Parte 5)
+
+```bash
+pnpm build
+pnpm test:e2e      # Playwright: crea modulares_e2e desde cero y recorre las pantallas
+```
+
+Necesita PostgreSQL con el rol `modulares_app` y la base `modulares_e2e`. Si tienes Chrome instalado
+y no quieres descargar Chromium, usa `PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome`.

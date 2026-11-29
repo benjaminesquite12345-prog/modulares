@@ -1,12 +1,7 @@
 import type { NextConfig } from 'next';
 
-const API_URL = process.env.API_URL ?? 'http://localhost:4000';
-
 const config: NextConfig = {
-  // La web y la API comparten origen: las cookies de sesión son de primera parte.
-  async rewrites() {
-    return [{ source: '/api/:path*', destination: `${API_URL}/api/:path*` }];
-  },
+  // /api/* se reenvía a la API desde src/app/api/[...path]/route.ts (configurable con API_URL).
   poweredByHeader: false,
   async headers() {
     return [

@@ -20,6 +20,11 @@ const schema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   THROTTLE_LIMIT: z.coerce.number().int().default(20),
+  /** Solo para pruebas automáticas desde una misma IP. Nunca en producción. */
+  THROTTLE_DISABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_ROOT: z.string().default('./storage-local'),
   /** Secreto de las URLs temporales del almacenamiento local (mínimo 32 caracteres). */

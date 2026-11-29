@@ -30,3 +30,33 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+
+  e2e:
+    needs: build-test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: modulares_owner
+          POSTGRES_PASSWORD: owner_dev_pw
+          POSTGRES_DB: modulares_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U modulares_owner" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Crear rol de aplicación
+        run: PGPASSWORD=owner_dev_pw psql -h localhost -U modulares_owner -d modulares_e2e -c "CREATE ROLE modulares_app LOGIN PASSWORD 'app_dev_pw';"
+      - run: pnpm build
+      - run: pnpm --filter @modulares/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: apps/web/test-results/

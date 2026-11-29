@@ -101,6 +101,8 @@ export const es = {
     LAST_ADMIN: 'La empresa debe conservar al menos un administrador activo.',
     INVALID_STATE: 'Esta acción no está disponible en el estado actual.',
     NOT_FOUND: 'No se encontró el elemento.',
+    TOO_MANY_REQUESTS: 'Demasiadas solicitudes seguidas. Espera un minuto e inténtalo de nuevo.',
+    API_UNAVAILABLE: 'El servidor no está disponible en este momento. Inténtalo en unos minutos.',
     UNKNOWN: 'Ocurrió un error inesperado.',
   },
 };
