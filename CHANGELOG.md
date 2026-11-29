@@ -1,5 +1,13 @@
 # Changelog
 
+## Fase 1 — Parte 5: pruebas de pantallas y cierre (29/11/2026)
+
+- 11 pruebas que recorren las pantallas con un navegador real (Playwright): registro, aprobación, aislamiento entre empresas, permisos, idioma, cierre de sesión, bloqueo, empresa y recuperación de contraseña.
+- La web reenvía `/api` a la API en tiempo de ejecución (`API_URL`), así la misma compilación sirve en cualquier entorno.
+- Mensaje amable cuando se hacen demasiados intentos o la API no responde.
+- CI: nuevo trabajo con las pruebas de pantallas; las pruebas de API esperan a las de base de datos.
+- Documentación de cierre: `docs/fases/fase-1.md`, `docs/traceability.md`, `docs/alojamiento.md`.
+
 ## Fase 1 — Parte 4: interfaz web en español e inglés (28/11/2026)
 
 - Aplicación Next.js (`apps/web`) que comparte origen con la API (`/api`), así que las cookies de sesión son de primera parte.
