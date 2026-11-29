@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { CategoryView } from '@modulares/contracts';
+import { DIMENSION_KEYS, type CategoryView, type DimensionKey, type Dimensions, type MaterialView } from '@modulares/contracts';
 import { api } from './api';
 
 /** Ordena las categorías como árbol (padre antes que hijos) con su profundidad. */
@@ -33,4 +33,20 @@ export function useCategories(status: 'ACTIVE' | 'ARCHIVED' | 'ALL' = 'ACTIVE') 
   }, [status]);
   useEffect(reload, [reload]);
   return { data, error, reload };
+}
+
+export function useMaterials() {
+  const [data, setData] = useState<MaterialView[] | null>(null);
+  useEffect(() => {
+    api<MaterialView[]>('/catalog/materials').then(setData).catch(() => setData([]));
+  }, []);
+  return data;
+}
+
+/** Medidas como texto: «Largo 600 · Ancho 400» en el orden fijo de DIMENSION_KEYS. */
+export function formatDimensions(dims: Dimensions, labels: Record<DimensionKey, string>, locale: string): string {
+  const nf = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-GT', { maximumFractionDigits: 2 });
+  return DIMENSION_KEYS.filter((k) => dims[k] !== undefined)
+    .map((k) => `${labels[k]} ${nf.format(dims[k]!)} mm`)
+    .join(' · ');
 }

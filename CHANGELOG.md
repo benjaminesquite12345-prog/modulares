@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 2 — Parte 2: fichas de componentes (29/11/2026)
+
+- Tablas `components`, `component_category_links`, `component_files` y `component_code_sequences`, con aislamiento por empresa y relaciones solo dentro de la misma empresa.
+- Código MODULARES automático: prefijo de la categoría principal + correlativo de 4 cifras (`PAT-0001`), editable por el administrador y único. Código de fabricación opcional y único (Q-8).
+- Ficha: nombre, descripción, material, varias categorías (la primera es la principal), medidas en mm escritas por el administrador, fotos, dibujos técnicos y sección de modelo 3D (formato pendiente, Q-7).
+- Precio de referencia: la ficha muestra «Sin precio todavía» hasta la Fase 4.
+- Archivos con tipo comprobado por sección y URL temporal emitida solo a quien puede ver el catálogo; la asesora de ventas tampoco los obtiene por la ruta genérica.
+- Lista de componentes con búsqueda por ambos códigos, nombre y descripción, y filtros por categoría y material.
+- 7 pruebas de API, 2 de base de datos, 1 de validaciones y 2 de pantallas nuevas.
+
 ## Fase 2 — Parte 1: materiales y categorías (29/11/2026)
 
 - Tablas `materials`, `component_categories` (árbol ilimitado) y `component_category_proposals`, con aislamiento por empresa, sin borrado y estados válidos.

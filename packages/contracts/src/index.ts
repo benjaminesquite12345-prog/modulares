@@ -193,3 +193,103 @@ export interface CategoryProposalView {
   createdAt: string;
   reviewedAt: string | null;
 }
+
+/* ───── Componentes (Fase 2, Parte 2) ───── */
+
+/** Medida en milímetros escrita por el administrador; no se aplica ninguna regla de fabricación aquí. */
+const mm = z.preprocess(
+  (v) => (v === '' || v === null ? undefined : v),
+  z.coerce
+    .number()
+    .positive()
+    .max(100000)
+    .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, 'max2decimals')
+    .optional(),
+);
+
+export const DIMENSION_KEYS = ['lengthMm', 'widthMm', 'heightMm', 'thicknessMm'] as const;
+export type DimensionKey = (typeof DIMENSION_KEYS)[number];
+export const dimensionsSchema = z
+  .object({ lengthMm: mm, widthMm: mm, heightMm: mm, thicknessMm: mm })
+  .transform((d) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) as Partial<Record<DimensionKey, number>>);
+export type Dimensions = Partial<Record<DimensionKey, number>>;
+
+const optionalCode = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .regex(/^[A-Za-z0-9._/-]*$/)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v.toUpperCase() : null));
+
+export const componentInputSchema = z.object({
+  /** Vacío = se genera con el prefijo de la categoría principal y un correlativo. */
+  modularCode: optionalCode(40),
+  manufacturingCode: optionalCode(60),
+  name: z.string().trim().min(2).max(200),
+  description: optionalText,
+  materialId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  /** La primera es la categoría principal. */
+  categoryIds: z.array(z.uuid()).min(1).max(20).refine((a) => new Set(a).size === a.length, 'duplicated'),
+  dimensions: dimensionsSchema.default({}),
+});
+export type ComponentInput = z.infer<typeof componentInputSchema>;
+
+export const COMPONENT_FILE_TYPES = ['PHOTO', 'DRAWING', 'MODEL_3D'] as const;
+export type ComponentFileType = (typeof COMPONENT_FILE_TYPES)[number];
+
+/**
+ * Tipos de archivo aceptados por clase. MODEL_3D queda vacío hasta confirmar
+ * los formatos (Q-7); DWG/DXF de dibujos también están pendientes.
+ */
+export const COMPONENT_FILE_MIME: Record<ComponentFileType, readonly string[]> = {
+  PHOTO: ['image/png', 'image/jpeg', 'image/webp'],
+  DRAWING: ['application/pdf', 'image/png', 'image/jpeg'],
+  MODEL_3D: [],
+};
+
+export const componentFileLinkSchema = z.object({
+  fileId: z.uuid(),
+  fileType: z.enum(COMPONENT_FILE_TYPES),
+  isPrimary: z.boolean().default(false),
+  versionLabel: z.string().trim().max(40).optional().nullable().transform((v) => (v ? v : null)),
+});
+
+export const componentListQuerySchema = catalogListQuerySchema.extend({
+  categoryId: z.uuid().optional(),
+  materialId: z.uuid().optional(),
+});
+
+export interface ComponentSummary {
+  id: string;
+  modularCode: string;
+  manufacturingCode: string | null;
+  name: string;
+  status: CatalogStatus;
+  material: { id: string; code: string; name: string } | null;
+  categories: Array<{ id: string; code: string; name: string; isPrimary: boolean }>;
+  dimensions: Dimensions;
+}
+
+export interface ComponentFileView {
+  id: string;
+  fileId: string;
+  fileType: ComponentFileType;
+  isPrimary: boolean;
+  versionLabel: string | null;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface ComponentDetail extends ComponentSummary {
+  description: string | null;
+  files: ComponentFileView[];
+  /** Precio de referencia: llega en la Fase 4. Siempre null por ahora. */
+  referencePrice: null;
+  createdAt: string;
+  updatedAt: string;
+}

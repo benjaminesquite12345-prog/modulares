@@ -11,6 +11,7 @@ import { ADMIN_A, signIn } from './helpers';
  */
 const LUIS = { name: 'Luis Pérez', user: 'luis.e2e', email: 'luis.e2e@test.local', password: 'clave-luis-2026' };
 const SHOTS = process.env.CAPTURE_DIR;
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
@@ -131,5 +132,55 @@ test.describe.serial('Fase 2 — catálogo base', () => {
     await page.goto('/app/biblioteca/propuestas');
     await expect(page.getByText('Aprobada', { exact: true }).last()).toBeVisible();
     await shot(page, '05-propuestas-disenador');
+  });
+  test('el administrador crea un componente con código automático, medidas y archivos', async ({ page }) => {
+    await signIn(page, ADMIN_A.user, ADMIN_A.email, E2E_ADMIN_PASSWORD);
+    await page.goto('/app/biblioteca');
+    await expect(page.getByText(/Aún no hay componentes/)).toBeVisible();
+    await page.getByRole('link', { name: 'Nuevo componente' }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill('Pata de ejemplo (DEMO)');
+    await page.getByLabel(/^Código de fabricación/).fill('fab-demo-01');
+    await page.getByLabel(/^Material/).selectOption({ label: 'MEL · Melamina (DEMO)' });
+    await page.getByLabel('Categorías 1').selectOption({ label: 'Estructuras (DEMO) › Patas (DEMO)' });
+    await page.getByRole('button', { name: 'Añadir categoría' }).click();
+    await page.getByLabel('Categorías 2').selectOption({ label: 'Superficies (DEMO)' });
+    await page.getByLabel('Alto').fill('720');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+
+    await page.waitForURL(/\/app\/biblioteca\/componentes\/[0-9a-f-]+$/);
+    await expect(page.getByText('PAT-0001')).toBeVisible();
+    await expect(page.getByText('FAB-DEMO-01')).toBeVisible();
+    await expect(page.getByText('720 mm')).toBeVisible();
+    await expect(page.getByText(/Sin precio todavía/)).toBeVisible();
+
+    await page.getByLabel('Subir: Fotografías').setInputFiles(path.join(__dirname, 'fixtures', 'foto-demo.png'));
+    await expect(page.getByText('Archivo añadido.')).toBeVisible();
+    await expect(page.getByRole('img', { name: /foto-demo\.png/ })).toBeVisible();
+    await page.getByLabel('Subir: Dibujos técnicos').setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: PDF });
+    await expect(page.getByText('plano.pdf')).toBeVisible();
+    // Un PDF no entra como fotografía.
+    await page.getByLabel('Subir: Fotografías').setInputFiles({ name: 'otro.pdf', mimeType: 'application/pdf', buffer: PDF });
+    await expect(page.getByText('Ese tipo de archivo no se admite en esta sección.')).toBeVisible();
+    await shot(page, '06-ficha-componente-admin');
+
+    await page.getByRole('link', { name: /Volver a la biblioteca/ }).click();
+    await expect(page.getByRole('link', { name: 'PAT-0001' })).toBeVisible();
+    await page.getByLabel(/^Buscar por código MODULARES/).fill('fab-demo');
+    await expect(page.getByRole('link', { name: 'PAT-0001' })).toBeVisible();
+    await shot(page, '07-componentes-lista');
+  });
+
+  test('el diseñador consulta la ficha sin poder editarla', async ({ page }) => {
+    await signIn(page, LUIS.user, LUIS.email, LUIS.password);
+    await page.goto('/app/biblioteca');
+    await page.getByRole('link', { name: 'PAT-0001' }).click();
+    await expect(page.getByRole('heading', { name: /Pata de ejemplo/ })).toBeVisible();
+    await expect(page.getByRole('img', { name: /foto-demo\.png/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Subir' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Abrir' })).toBeVisible();
+    await shot(page, '08-ficha-componente-disenador');
+    await page.goto('/app/biblioteca/componentes/nuevo');
+    await expect(page.getByText('No tienes permiso para esta acción.')).toBeVisible();
   });
 });

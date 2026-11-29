@@ -23,7 +23,7 @@ export default function LibraryLayout({ children }: { children: ReactNode }) {
       <PageHeader title={d.catalog.title} subtitle={d.catalog.subtitle} />
       <nav aria-label={d.catalog.title} className="mb-5 flex flex-wrap gap-1 border-b border-slate-200">
         {tabs.map((t) => {
-          const on = path === t.href;
+          const on = path === t.href || (t.href === '/app/biblioteca' && path.startsWith('/app/biblioteca/componentes'));
           return (
             <Link
               key={t.href}

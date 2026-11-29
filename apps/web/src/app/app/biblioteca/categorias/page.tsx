@@ -65,7 +65,7 @@ export default function CategoriesPage() {
           <div role="group" aria-label={d.catalog.status} className="flex gap-1">
             {(['ACTIVE', 'ALL'] as const).map((s) => (
               <Button key={s} variant={status === s ? 'primary' : 'secondary'} aria-pressed={status === s} onClick={() => setStatus(s)}>
-                {s === 'ACTIVE' ? d.catalog.active : d.catalog.withArchived}
+                {s === 'ACTIVE' ? d.catalog.activeF : d.catalog.withArchived}
               </Button>
             ))}
           </div>

@@ -19,3 +19,23 @@ describe('contratos', () => {
     expect(passwordSchema.safeParse('valida-clave-9').success).toBe(true);
   });
 });
+
+describe('componentes', () => {
+  it('normaliza códigos y medidas opcionales sin inventar valores', async () => {
+    const { componentInputSchema } = await import('./index');
+    const r = componentInputSchema.parse({
+      modularCode: '',
+      manufacturingCode: 'ab-12',
+      name: 'Pieza',
+      categoryIds: ['7b0c1f8e-2f4e-4c1a-9d1e-0a6c3c5b2d11'],
+      dimensions: { lengthMm: '1200.5', widthMm: '', heightMm: null },
+    });
+    expect(r.modularCode).toBeNull();
+    expect(r.manufacturingCode).toBe('AB-12');
+    expect(r.dimensions).toEqual({ lengthMm: 1200.5 });
+    expect(componentInputSchema.safeParse({ name: 'X', categoryIds: [] }).success).toBe(false);
+    expect(
+      componentInputSchema.safeParse({ name: 'Pieza', categoryIds: ['7b0c1f8e-2f4e-4c1a-9d1e-0a6c3c5b2d11'], dimensions: { lengthMm: -1 } }).success,
+    ).toBe(false);
+  });
+});

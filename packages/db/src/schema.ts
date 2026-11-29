@@ -340,3 +340,82 @@ export const componentCategoryProposals = pgTable(
   },
   (t) => [index('category_proposals_company_status_idx').on(t.companyId, t.status, t.createdAt)],
 );
+
+/*
+ * Fase 2 — Parte 2: componentes (Documento 03 §5, Documento 04 §5).
+ * Medidas: solo las que escribe el administrador; ninguna regla de fabricación
+ * se aplica aquí. El precio de referencia llega en la Fase 4.
+ */
+
+export const components = pgTable(
+  'components',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    /** Código MODULARES: automático (prefijo de categoría + correlativo) o fijado por el administrador. */
+    modularCode: varchar('modular_code', { length: 40 }).notNull(),
+    /** Código de fabricación/interno proporcionado por el propietario. */
+    manufacturingCode: varchar('manufacturing_code', { length: 60 }),
+    name: varchar('name', { length: 200 }).notNull(),
+    description: text('description'),
+    materialId: uuid('material_id').references(() => materials.id, { onDelete: 'restrict' }),
+    /** { lengthMm, widthMm, heightMm, thicknessMm } — cada una opcional. */
+    dimensions: jsonb('dimensions').notNull().default(sql`'{}'::jsonb`),
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    uniqueIndex('components_company_modular_code_uq').on(t.companyId, sql`lower(${t.modularCode})`),
+    uniqueIndex('components_company_manufacturing_code_uq')
+      .on(t.companyId, sql`lower(${t.manufacturingCode})`)
+      .where(sql`${t.manufacturingCode} is not null`),
+    index('components_company_status_idx').on(t.companyId, t.status),
+  ],
+);
+
+export const componentCategoryLinks = pgTable(
+  'component_category_links',
+  {
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    componentId: uuid('component_id').notNull().references(() => components.id, { onDelete: 'restrict' }),
+    categoryId: uuid('category_id').notNull().references(() => componentCategories.id, { onDelete: 'restrict' }),
+    /** La categoría principal da el prefijo del código automático. */
+    isPrimary: boolean('is_primary').notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.componentId, t.categoryId] }), index('component_category_links_category_idx').on(t.companyId, t.categoryId)],
+);
+
+export const componentFiles = pgTable(
+  'component_files',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    componentId: uuid('component_id').notNull().references(() => components.id, { onDelete: 'restrict' }),
+    fileId: uuid('file_id').notNull().references(() => files.id, { onDelete: 'restrict' }),
+    /** PHOTO | DRAWING | MODEL_3D */
+    fileType: varchar('file_type', { length: 20 }).notNull(),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    versionLabel: varchar('version_label', { length: 40 }),
+    status: varchar('status', { length: 20 }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('component_files_component_file_uq').on(t.componentId, t.fileId),
+    index('component_files_file_idx').on(t.companyId, t.fileId),
+  ],
+);
+
+/** Correlativo del código MODULARES automático, por empresa y prefijo. */
+export const componentCodeSequences = pgTable(
+  'component_code_sequences',
+  {
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    prefix: varchar('prefix', { length: 20 }).notNull(),
+    lastValue: integer('last_value').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.prefix] })],
+);

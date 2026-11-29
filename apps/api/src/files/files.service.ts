@@ -3,7 +3,8 @@ import path from 'node:path';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { FILE_LIMITS } from '@modulares/contracts';
-import { files, withTenant, type Db } from '@modulares/db';
+import { componentFiles, files, withTenant, type Db } from '@modulares/db';
+import { PERMISSIONS } from '@modulares/permissions';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Errors } from '../common/errors';
 import type { AuthContext } from '../common/request';
@@ -66,15 +67,30 @@ export class FilesService {
   }
 
   /** Emite una URL temporal solo después de comprobar empresa y estado. */
-  async downloadUrl(a: AuthContext, fileId: string) {
+  async downloadUrl(a: AuthContext, fileId: string, opts: { skipCatalogCheck?: boolean } = {}) {
     const f = await this.find(a, fileId);
+    if (!opts.skipCatalogCheck) await this.assertCatalogAccess(a, fileId);
     if (f.status !== 'ACTIVE') throw Errors.notFound();
     const url = await this.storage.signedUrl(f.storageKey, { expiresInSeconds: URL_TTL_SECONDS, fileName: f.originalName, mimeType: f.mimeType });
     return { url, expiresAt: new Date(Date.now() + URL_TTL_SECONDS * 1000).toISOString() };
   }
 
   async metadata(a: AuthContext, fileId: string) {
-    return this.view(await this.find(a, fileId));
+    const f = await this.find(a, fileId);
+    await this.assertCatalogAccess(a, fileId);
+    return this.view(f);
+  }
+
+  /**
+   * Los archivos de fichas de componentes son parte del catálogo: quien no puede
+   * ver el catálogo (asesora de ventas) tampoco los obtiene por la ruta genérica.
+   */
+  private async assertCatalogAccess(a: AuthContext, fileId: string) {
+    if (a.permissions.includes(PERMISSIONS.CATALOG_READ)) return;
+    const linked = await withTenant(this.db, { companyId: a.companyId, userId: a.userId }, (tx) =>
+      tx.select({ id: componentFiles.id }).from(componentFiles).where(eq(componentFiles.fileId, fileId)).limit(1),
+    );
+    if (linked.length) throw Errors.notFound();
   }
 
   /** Archivar (nunca borrar). Lo puede hacer quien lo subió o el administrador. */

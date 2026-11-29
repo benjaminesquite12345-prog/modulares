@@ -146,3 +146,26 @@ describe('catálogo (Fase 2)', () => {
     await expect(owner.query(`update materials set status='BORRADO'`)).rejects.toThrow(/materials_status_ck/);
   });
 });
+
+describe('componentes (Fase 2)', () => {
+  const uid = '00000000-0000-0000-0000-000000000002';
+
+  it('un componente no puede usar material ni categoría de otra empresa', async () => {
+    const matB = await owner.query(`insert into materials (company_id, code, name, created_by) values ($1,'MB2','Material B2',$2) returning id`, [companyB, uid]);
+    await expect(
+      owner.query(`insert into components (company_id, modular_code, name, material_id, created_by) values ($1,'X-1','Pieza',$2,$3)`, [companyA, matB.rows[0].id, uid]),
+    ).rejects.toThrow(/misma empresa/);
+    const comp = await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'X-2','Pieza',$2) returning id`, [companyA, uid]);
+    const catB = await owner.query(`insert into component_categories (company_id, code, name, created_by) values ($1,'CB2','Cat B2',$2) returning id`, [companyB, uid]);
+    await expect(
+      owner.query(`insert into component_category_links (company_id, component_id, category_id) values ($1,$2,$3)`, [companyA, comp.rows[0].id, catB.rows[0].id]),
+    ).rejects.toThrow(/misma empresa/);
+  });
+
+  it('los componentes quedan aislados por empresa y no se pueden borrar', async () => {
+    const r = await asTenant(companyB, () => app.query('select id from components'));
+    expect(r.rowCount).toBe(0);
+    await expect(app.query('delete from components')).rejects.toThrow(/permission denied/);
+    await expect(app.query('delete from component_files')).rejects.toThrow(/permission denied/);
+  });
+});
