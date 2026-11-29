@@ -11,7 +11,7 @@ import { hashPassword } from '../src/identity/crypto';
 
 export const CSRF = { 'x-modulares-csrf': '1' };
 
-export async function startApp(): Promise<{ app: NestExpressApplication; mail: MailService }> {
+export async function startApp(overrides: Record<string, string> = {}): Promise<{ app: NestExpressApplication; mail: MailService }> {
   const cfg = loadConfig({
     NODE_ENV: 'test',
     DATABASE_APP_URL: process.env.TEST_DATABASE_APP_URL,
@@ -21,6 +21,7 @@ export async function startApp(): Promise<{ app: NestExpressApplication; mail: M
     WEB_ORIGIN: 'http://localhost:3000',
     STORAGE_DRIVER: 'local',
     STORAGE_LOCAL_ROOT: path.join(os.tmpdir(), `modulares-test-${process.pid}`),
+    ...overrides,
   });
   const app = await createApp(cfg);
   await app.init();

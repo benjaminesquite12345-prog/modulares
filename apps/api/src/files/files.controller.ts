@@ -20,7 +20,7 @@ import { Auth, Public, RequirePermissions } from '../common/decorators';
 import { AppError, Errors } from '../common/errors';
 import { clientMeta, type AuthContext } from '../common/request';
 import { FilesService, STORAGE, type UploadedBinary } from './files.service';
-import { LocalStorage, type StorageAdapter } from './storage';
+import { SignedUrlStorage, type StorageAdapter } from './storage';
 import { HttpStatus } from '@nestjs/common';
 
 @Controller('files')
@@ -70,7 +70,7 @@ export class FilesController {
   @Public()
   @Get('content/:token')
   async content(@Param('token') token: string, @Res() res: Response) {
-    if (!(this.storage instanceof LocalStorage)) throw Errors.notFound();
+    if (!(this.storage instanceof SignedUrlStorage)) throw Errors.notFound();
     const d = this.storage.verify(token);
     if (!d) throw new AppError(HttpStatus.FORBIDDEN, 'URL_EXPIRED', 'El enlace de descarga no es válido o venció');
     const body = await this.storage.read(d.key);

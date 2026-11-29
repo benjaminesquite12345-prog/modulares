@@ -1,5 +1,16 @@
-# Publicación de revisión en el plan gratuito de Render (ver docs/publicar.md).
-# Un solo servicio: la web (Next.js) y la API (NestJS) corren juntas.
+# Publicación de REVISIÓN en el plan gratuito de Render (ver docs/publicar.md).
+# Un solo servicio (web + API) y una base de datos gratuita de Render.
+# Modo revisión: el código de acceso se muestra en pantalla y los archivos se guardan
+# en la base de datos. La base de datos gratuita de Render vence a los 30 días.
+databases:
+  - name: modulares-db
+    plan: free
+    region: virginia
+    postgresMajorVersion: "16"
+    databaseName: modulares
+    # Sin acceso desde internet: solo el servicio de Render se conecta.
+    ipAllowList: []
+
 services:
   - type: web
     name: modulares
@@ -16,30 +27,24 @@ services:
         value: "22"
       - key: SKIP_INSTALL_DEPS
         value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: modulares-db
+          property: connectionString
       # Secretos generados por Render; nadie necesita verlos.
       - key: JWT_SECRET
         generateValue: true
       - key: CODE_SECRET
         generateValue: true
+      - key: FILE_URL_SECRET
+        generateValue: true
       - key: DATABASE_APP_PASSWORD
         generateValue: true
-      # Se piden al crear el servicio (se copian desde Neon, Supabase y Brevo).
-      - key: DATABASE_URL
-        sync: false
-      - key: BREVO_API_KEY
-        sync: false
-      - key: MAIL_FROM
-        sync: false
-      - key: S3_ENDPOINT
-        sync: false
-      - key: S3_REGION
-        sync: false
-      - key: S3_BUCKET
-        value: modulares
-      - key: S3_ACCESS_KEY
-        sync: false
-      - key: S3_SECRET_KEY
-        sync: false
+      - key: MAIL_TRANSPORT
+        value: screen
+      - key: STORAGE_DRIVER
+        value: db
+      # Los únicos datos que se piden al crear el servicio.
       - key: INITIAL_ADMIN_EMAIL
         sync: false
       - key: INITIAL_ADMIN_PASSWORD
@@ -50,6 +55,5 @@ services:
         value: MODULARES (revisión)
       - key: INITIAL_COMPANY_SLUG
         value: modulares
-      # Empresa marcada como DEMO: entorno de revisión, no de trabajo real.
       - key: INITIAL_COMPANY_DEMO
         value: "true"

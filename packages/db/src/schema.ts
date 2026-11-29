@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
+  customType,
   index,
   inet,
   integer,
@@ -419,3 +420,17 @@ export const componentCodeSequences = pgTable(
   },
   (t) => [primaryKey({ columns: [t.companyId, t.prefix] })],
 );
+
+/**
+ * Binarios guardados en la propia base de datos. Solo para el entorno de
+ * revisión gratuito (STORAGE_DRIVER=db), donde no hay almacenamiento de objetos.
+ * En producción se usa S3; aquí nunca se guardan datos que no sean de revisión.
+ */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+export const fileBlobs = pgTable('file_blobs', {
+  storageKey: varchar('storage_key', { length: 300 }).primaryKey(),
+  companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+  data: bytea('data').notNull(),
+  createdAt: createdAt(),
+});

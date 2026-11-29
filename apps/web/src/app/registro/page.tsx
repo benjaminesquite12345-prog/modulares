@@ -13,19 +13,32 @@ export default function RegisterPage() {
   const { d, locale } = useI18n();
   const { busy, error, fieldErrors, run } = useSubmit();
   const [done, setDone] = useState(false);
+  const [reviewLink, setReviewLink] = useState<string | null>(null);
   const [form, setForm] = useState({ companySlug: DEFAULT_COMPANY, fullName: '', username: '', email: '', password: '', phone: '' });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const r = await run(() => api('/auth/register', { method: 'POST', json: { ...form, phone: form.phone || undefined, locale } }));
-    if (r !== undefined) setDone(true);
+    const r = await run(() => api<{ reviewLink?: string }>('/auth/register', { method: 'POST', json: { ...form, phone: form.phone || undefined, locale } }));
+    if (r !== undefined) {
+      setReviewLink(r.reviewLink ?? null);
+      setDone(true);
+    }
   }
 
   if (done) {
     return (
       <AuthShell title={d.auth.registeredTitle}>
-        <Alert kind="success">{d.auth.registeredText}</Alert>
+        {reviewLink ? (
+          <div className="space-y-3">
+            <Alert kind="info">{d.review.registerNotice}</Alert>
+            <Link href={reviewLink} className="block rounded-md bg-brand-600 px-3.5 py-2 text-center text-sm font-medium text-white hover:bg-brand-700">
+              {d.review.confirmEmail}
+            </Link>
+          </div>
+        ) : (
+          <Alert kind="success">{d.auth.registeredText}</Alert>
+        )}
         <Link href="/ingresar" className="mt-6 block text-center text-sm font-medium text-brand-600 hover:underline">
           {d.auth.goLogin}
         </Link>

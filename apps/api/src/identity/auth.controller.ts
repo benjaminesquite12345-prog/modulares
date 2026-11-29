@@ -91,7 +91,7 @@ export class AuthController {
   @HttpCode(202)
   async forgot(@Body() body: unknown, @Req() req: Request) {
     await this.auth.forgotPassword(parse(forgotPasswordSchema, body).email, clientMeta(req));
-    return { ok: true };
+    return { ok: true, ...(this.cfg.MAIL_TRANSPORT === 'screen' ? { reviewMode: true } : {}) };
   }
 
   @Public()

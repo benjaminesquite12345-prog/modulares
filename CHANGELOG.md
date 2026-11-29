@@ -2,6 +2,7 @@
 
 ## Publicación de revisión (29/11/2026)
 
+- **Modo revisión, solo Render:** `render.yaml` crea servicio y base de datos gratuitos; el código de acceso se muestra en pantalla (`MAIL_TRANSPORT=screen`, solo tras contraseña correcta) y los archivos se guardan en la base de datos (`STORAGE_DRIVER=db`, tabla `file_blobs` con RLS). Recuperar contraseña queda en manos del administrador.
 - `render.yaml` y `scripts/render-start.mjs`: web y API en un solo servicio gratuito de Render.
 - `deploy.ts`: crea el rol de aplicación sin BYPASSRLS, aplica migraciones, carga permisos y crea el administrador inicial solo si no existe. Nunca imprime secretos.
 - Correo por la API HTTPS de Brevo (el plan gratuito de Render bloquea los puertos SMTP).

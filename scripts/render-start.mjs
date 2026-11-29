@@ -25,9 +25,9 @@ function need(name) {
 function cleanUrl(raw) {
   const u = new URL(raw.trim());
   u.searchParams.delete('channel_binding');
-  // Certificado verificado (equivale a lo que pg ya hace con 'require', sin el aviso).
+  // Hosts públicos: certificado verificado. La red interna de Render (host sin punto) va sin TLS.
   const mode = u.searchParams.get('sslmode');
-  if (!mode || mode === 'require') u.searchParams.set('sslmode', 'verify-full');
+  if (u.hostname.includes('.') && (!mode || mode === 'require')) u.searchParams.set('sslmode', 'verify-full');
   return u;
 }
 
@@ -67,14 +67,15 @@ run('API', ['dist/main.js'], path.join(root, 'apps/api'), {
   DATABASE_APP_URL: app.toString(),
   WEB_ORIGIN: webOrigin,
   COOKIE_SECURE: 'true',
-  MAIL_TRANSPORT: env.MAIL_TRANSPORT ?? 'brevo',
-  STORAGE_DRIVER: env.STORAGE_DRIVER ?? 's3',
+  // Por defecto, entorno de revisión: códigos en pantalla y archivos en la base de datos.
+  MAIL_TRANSPORT: env.MAIL_TRANSPORT || 'screen',
+  STORAGE_DRIVER: env.STORAGE_DRIVER || 'db',
   // Secretos que la web no necesita: se quitan de su entorno más abajo.
 });
 
 // 3. Web.
 const webEnv = { NODE_ENV: 'production', API_URL: `http://127.0.0.1:${API_PORT}`, NEXT_TELEMETRY_DISABLED: '1' };
-for (const k of ['DATABASE_URL', 'DATABASE_APP_PASSWORD', 'JWT_SECRET', 'CODE_SECRET', 'BREVO_API_KEY', 'S3_SECRET_KEY', 'S3_ACCESS_KEY', 'INITIAL_ADMIN_PASSWORD']) {
+for (const k of ['DATABASE_URL', 'DATABASE_APP_PASSWORD', 'JWT_SECRET', 'CODE_SECRET', 'BREVO_API_KEY', 'S3_SECRET_KEY', 'S3_ACCESS_KEY', 'INITIAL_ADMIN_PASSWORD', 'FILE_URL_SECRET']) {
   webEnv[k] = '';
 }
 run('Web', [path.join(root, 'apps/web/node_modules/next/dist/bin/next'), 'start', '-p', env.PORT ?? '3000', '-H', '0.0.0.0'], path.join(root, 'apps/web'), webEnv);

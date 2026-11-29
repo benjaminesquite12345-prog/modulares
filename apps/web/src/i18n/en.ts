@@ -129,6 +129,13 @@ export const en: Dict = {
     approved: 'Proposal approved: the category now exists.', rejected: 'Proposal rejected.', proposalsEmpty: 'No proposals.',
     reviewNote: 'Administrator note', all: 'All', withArchived: 'Include archived',
   },
+  review: {
+    codeNotice: 'Review version: the code is not emailed. Your code is',
+    registerNotice: 'Review version: no emails are sent. Confirm your email with this button; then the administrator must approve your access.',
+    confirmEmail: 'Confirm my email',
+    forgotNotice: 'The review version does not send emails. Ask the administrator to reset your access from Users.',
+    resetNotice: 'Review version: give this link to the person (expires in 24 hours):',
+  },
   errors: {
     MANUFACTURING_CODE_TAKEN: 'That manufacturing code already exists.',
     COMPONENT_ARCHIVED: 'The component is archived. Restore it to edit it.',

@@ -43,6 +43,20 @@
       "when": 1795918072713,
       "tag": "0005_fase2_componentes_seguridad",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795919198542,
+      "tag": "0006_revision_file_blobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795919199245,
+      "tag": "0007_revision_file_blobs_seguridad",
+      "breakpoints": true
     }
   ]
 }

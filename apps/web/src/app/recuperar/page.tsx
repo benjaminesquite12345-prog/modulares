@@ -12,14 +12,19 @@ export default function ForgotPage() {
   const { busy, error, run } = useSubmit();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
+  const [review, setReview] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if ((await run(() => api('/auth/forgot-password', { method: 'POST', json: { email } }))) !== undefined) setSent(true);
+    const r = await run(() => api<{ reviewMode?: boolean }>('/auth/forgot-password', { method: 'POST', json: { email } }));
+    if (r !== undefined) {
+      setReview(Boolean(r.reviewMode));
+      setSent(true);
+    }
   }
   return (
     <AuthShell title={d.auth.forgotTitle} footer={<Link href="/ingresar" className="text-brand-600 hover:underline">{d.common.back}</Link>}>
       {sent ? (
-        <Alert kind="success">{d.auth.forgotSent}</Alert>
+        <Alert kind={review ? 'info' : 'success'}>{review ? d.review.forgotNotice : d.auth.forgotSent}</Alert>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-slate-600">{d.auth.forgotHelp}</p>

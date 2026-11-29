@@ -216,8 +216,8 @@ export class MembershipsService {
   }
 
   /** Restablecimiento administrativo: cierra sesiones y envía un enlace al usuario. */
-  async resetAccess(a: AuthContext, membershipId: string, meta: Meta): Promise<void> {
-    await withTenant(this.db, { companyId: a.companyId, userId: a.userId }, async (tx) => {
+  async resetAccess(a: AuthContext, membershipId: string, meta: Meta): Promise<{ reviewLink: string } | undefined> {
+    return withTenant(this.db, { companyId: a.companyId, userId: a.userId }, async (tx) => {
       const m = await this.lockMembership(tx, a, membershipId);
       const [user] = await tx.select().from(users).where(eq(users.id, m.userId));
       if (!user) throw Errors.notFound();
@@ -241,6 +241,8 @@ export class MembershipsService {
         to: user.email,
         ...renderMail('resetPassword', user.locale, { name: user.fullName, link: `${this.cfg.WEB_ORIGIN}/restablecer?token=${token}` }),
       });
+      // Revisión: el administrador recibe el enlace para entregarlo en persona.
+      return this.mail.reviewMode ? { reviewLink: `/restablecer?token=${token}` } : undefined;
     });
   }
 

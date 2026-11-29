@@ -18,13 +18,16 @@ import { AuditController } from './audit/audit.controller';
 import { CompanyController } from './company/company.controller';
 import { FilesController } from './files/files.controller';
 import { FilesService, STORAGE } from './files/files.service';
-import { LocalStorage, S3Storage } from './files/storage';
+import { DbStorage, LocalStorage, S3Storage } from './files/storage';
+import { DB } from './database/database.module';
+import type { Db } from '@modulares/db';
 import { CatalogController } from './catalog/catalog.controller';
 import { CatalogService } from './catalog/catalog.service';
 import { ComponentsController } from './catalog/components.controller';
 import { ComponentsService } from './catalog/components.service';
 
-function storageFor(cfg: AppConfig) {
+function storageFor(cfg: AppConfig, db: Db) {
+  if (cfg.STORAGE_DRIVER === 'db') return new DbStorage(db, cfg.FILE_URL_SECRET ?? cfg.CODE_SECRET, cfg.WEB_ORIGIN);
   if (cfg.STORAGE_DRIVER === 's3') {
     if (!cfg.S3_BUCKET || !cfg.S3_ACCESS_KEY || !cfg.S3_SECRET_KEY) {
       throw new Error('Configuración S3 incompleta: S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY');
@@ -60,7 +63,7 @@ export function buildAppModule(cfg: AppConfig) {
       FilesService,
       CatalogService,
       ComponentsService,
-      { provide: STORAGE, useValue: storageFor(cfg) },
+      { provide: STORAGE, inject: [DB], useFactory: (db: Db) => storageFor(cfg, db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: AuthGuard },
     ],

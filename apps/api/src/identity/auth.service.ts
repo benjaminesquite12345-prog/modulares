@@ -75,7 +75,8 @@ export class AuthService {
 
   // ---------------------------------------------------------------- registro
 
-  async register(input: RegisterInput, meta: Meta): Promise<{ status: 'PENDING_EMAIL_VERIFICATION' }> {
+  async register(input: RegisterInput, meta: Meta): Promise<{ status: 'PENDING_EMAIL_VERIFICATION'; reviewLink?: string }> {
+    let reviewLink: string | undefined;
     const passwordHash = await hashPassword(input.password);
     const token = newOpaqueToken();
     await withSystem(this.db, async (tx) => {
@@ -131,8 +132,9 @@ export class AuthService {
         link: `${this.cfg.WEB_ORIGIN}/verificar-correo?token=${token}`,
       });
       await this.mail.send({ to: input.email, ...m });
+      if (this.mail.reviewMode) reviewLink = `/verificar-correo?token=${token}`;
     });
-    return { status: 'PENDING_EMAIL_VERIFICATION' };
+    return { status: 'PENDING_EMAIL_VERIFICATION', ...(reviewLink ? { reviewLink } : {}) };
   }
 
   async verifyEmail(token: string, meta: Meta): Promise<void> {
@@ -165,7 +167,7 @@ export class AuthService {
   // ------------------------------------------------------------------ login
 
   /** Paso 1: usuario/correo + contraseña. Si es correcto, envía un código por correo. */
-  async login(input: LoginInput, meta: Meta): Promise<{ challengeId: string }> {
+  async login(input: LoginInput, meta: Meta): Promise<{ challengeId: string; reviewCode?: string }> {
     // Los errores se devuelven (no se lanzan) dentro de la transacción para que
     // los contadores de intentos y la auditoría se guarden aunque el login falle.
     const fail = (error: AppError) => ({ error }) as const;
@@ -238,7 +240,8 @@ export class AuthService {
         tx,
       );
       await this.mail.send({ to: user.email, ...renderMail('loginCode', user.locale, { code }) });
-      return { challengeId: challenge!.id };
+      // Revisión: la contraseña ya se comprobó; el código se muestra en pantalla.
+      return { challengeId: challenge!.id, ...(this.mail.reviewMode ? { reviewCode: code } : {}) };
     });
     if ('error' in r) throw r.error;
     return r;
@@ -314,6 +317,8 @@ export class AuthService {
   // ------------------------------------------------------------ contraseñas
 
   async forgotPassword(email: string, meta: Meta): Promise<void> {
+    // Revisión: sin correo, el enlace no puede llegar solo a su dueño. Lo restablece el administrador.
+    if (this.mail.reviewMode) return;
     await withSystem(this.db, async (tx) => {
       const [user] = await tx.select().from(users).where(sql`lower(${users.email}) = ${email}`);
       if (!user || user.status !== 'ACTIVE') return; // Misma respuesta exista o no.

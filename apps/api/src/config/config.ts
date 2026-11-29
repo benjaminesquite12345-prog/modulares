@@ -9,7 +9,11 @@ const schema = z.object({
   /** Secreto para el HMAC de los códigos por email (mínimo 32 caracteres). */
   CODE_SECRET: z.string().min(32),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
-  MAIL_TRANSPORT: z.enum(['smtp', 'memory', 'file', 'brevo']).default('smtp'),
+  /**
+   * `screen`: entorno de revisión sin proveedor de correo. Los códigos y enlaces se
+   * devuelven en la respuesta para mostrarlos en pantalla. Nunca en producción real.
+   */
+  MAIL_TRANSPORT: z.enum(['smtp', 'memory', 'file', 'brevo', 'screen']).default('smtp'),
   /** Solo con MAIL_TRANSPORT=brevo: clave de la API de Brevo (envío por HTTPS, sin puertos SMTP). */
   BREVO_API_KEY: z.string().optional(),
   /** Solo con MAIL_TRANSPORT=file (desarrollo sin Docker): carpeta donde se guardan los correos. */
@@ -27,7 +31,7 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3', 'db']).default('local'),
   STORAGE_LOCAL_ROOT: z.string().default('./storage-local'),
   /** Secreto de las URLs temporales del almacenamiento local (mínimo 32 caracteres). */
   FILE_URL_SECRET: z.string().min(32).optional(),

@@ -18,11 +18,12 @@ export default function LoginPage() {
   const [needsCompany, setNeedsCompany] = useState(false);
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [code, setCode] = useState('');
+  const [reviewCode, setReviewCode] = useState<string | null>(null);
 
   async function submitCredentials(e: FormEvent) {
     e.preventDefault();
     const r = await run(() =>
-      api<{ challengeId: string }>('/auth/login', {
+      api<{ challengeId: string; reviewCode?: string }>('/auth/login', {
         method: 'POST',
         json: { identifier, password, ...(companySlug ? { companySlug } : {}) },
       }).catch((err) => {
@@ -32,6 +33,7 @@ export default function LoginPage() {
     );
     if (r) {
       setChallengeId(r.challengeId);
+      setReviewCode(r.reviewCode ?? null);
       setCode('');
     }
   }
@@ -46,7 +48,13 @@ export default function LoginPage() {
     return (
       <AuthShell title={d.auth.codeTitle}>
         <form onSubmit={submitCode} className="space-y-4" noValidate>
-          <p className="text-sm text-slate-600">{d.auth.codeHelp}</p>
+          {reviewCode ? (
+            <Alert kind="info">
+              {d.review.codeNotice} <strong className="font-mono text-base tracking-widest">{reviewCode}</strong>
+            </Alert>
+          ) : (
+            <p className="text-sm text-slate-600">{d.auth.codeHelp}</p>
+          )}
           {error && <Alert>{error}</Alert>}
           <Field label={d.auth.code}>
             {(id, desc) => (

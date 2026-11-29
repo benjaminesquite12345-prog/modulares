@@ -127,6 +127,13 @@ export const es = {
     approved: 'Propuesta aprobada: la categoría ya existe.', rejected: 'Propuesta rechazada.', proposalsEmpty: 'No hay propuestas.',
     reviewNote: 'Nota del administrador', all: 'Todas', withArchived: 'Incluir archivadas',
   },
+  review: {
+    codeNotice: 'Versión de revisión: el código no se envía por correo. Tu código es',
+    registerNotice: 'Versión de revisión: no se envían correos. Confirma tu correo con este botón; luego el administrador debe aprobar tu acceso.',
+    confirmEmail: 'Confirmar mi correo',
+    forgotNotice: 'En la versión de revisión no se envían correos. Pide al administrador que restablezca tu acceso desde Usuarios.',
+    resetNotice: 'Versión de revisión: entrega este enlace a la persona (vence en 24 horas):',
+  },
   errors: {
     MANUFACTURING_CODE_TAKEN: 'Ese código de fabricación ya existe.',
     COMPONENT_ARCHIVED: 'El componente está archivado. Recupéralo para editarlo.',

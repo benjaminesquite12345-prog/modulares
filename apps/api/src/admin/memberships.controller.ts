@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { approveMembershipSchema, changeRoleSchema, MEMBERSHIP_STATUSES, reasonSchema } from '@modulares/contracts';
 import { PERMISSIONS } from '@modulares/permissions';
@@ -65,7 +65,11 @@ export class MembershipsController {
   @Post(':id/reset-access')
   @HttpCode(204)
   @RequirePermissions(PERMISSIONS.USERS_RESET_ACCESS)
-  async resetAccess(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
-    await this.memberships.resetAccess(a, id, clientMeta(req));
+  async resetAccess(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const r = await this.memberships.resetAccess(a, id, clientMeta(req));
+    if (r) {
+      res.status(200);
+      return r;
+    }
   }
 }

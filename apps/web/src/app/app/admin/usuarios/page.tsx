@@ -41,8 +41,11 @@ export default function UsersPage() {
     setBusyId(row.id);
     setMsg(null);
     try {
-      await api(`/admin/memberships/${row.id}/${path}`, { method: 'POST', json: body ?? {} });
-      setMsg({ kind: 'success', text: success ?? d.users.done });
+      const r = await api<{ reviewLink?: string } | undefined>(`/admin/memberships/${row.id}/${path}`, { method: 'POST', json: body ?? {} });
+      setMsg({
+        kind: 'success',
+        text: r?.reviewLink ? `${d.review.resetNotice} ${window.location.origin}${r.reviewLink}` : (success ?? d.users.done),
+      });
       load();
     } catch (e) {
       setMsg({ kind: 'error', text: errorMessage(d, e instanceof ApiError ? e.code : undefined) });

@@ -21,13 +21,23 @@ export class MailService {
   /** Solo se llena con MAIL_TRANSPORT=memory (pruebas). */
   readonly outbox: OutgoingMail[] = [];
 
+  /** Entorno de revisión: códigos y enlaces se muestran en pantalla en vez de enviarse. */
+  get reviewMode(): boolean {
+    return this.cfg.MAIL_TRANSPORT === 'screen';
+  }
+
   constructor(@Inject(CONFIG) private readonly cfg: AppConfig) {
+    if (cfg.MAIL_TRANSPORT === 'screen') {
+      this.logger.warn('MODO REVISIÓN: los códigos de acceso se muestran en pantalla. No usar con datos reales.');
+    }
     if (cfg.MAIL_TRANSPORT === 'smtp') {
       this.transporter = nodemailer.createTransport({ host: cfg.SMTP_HOST, port: cfg.SMTP_PORT, secure: false });
     }
   }
 
   async send(mail: OutgoingMail): Promise<void> {
+    // Revisión: no se envía nada; los servicios devuelven el código o enlace en la respuesta.
+    if (this.cfg.MAIL_TRANSPORT === 'screen') return;
     if (this.cfg.MAIL_TRANSPORT === 'memory') {
       this.outbox.push(mail);
       return;

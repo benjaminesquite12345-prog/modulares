@@ -3,42 +3,31 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { eq } from 'drizzle-orm';
+import { fileBlobs, withSystem, withTenant, type Db } from '@modulares/db';
 
 /**
- * Adaptador de almacenamiento de objetos. Los binarios nunca se guardan en
- * PostgreSQL; la base de datos solo guarda metadatos y la clave.
+ * Adaptador de almacenamiento de objetos. En producción los binarios van a S3;
+ * la base de datos solo guarda metadatos y la clave. El driver `db` existe solo
+ * para el entorno de revisión gratuito, que no tiene almacenamiento de objetos.
  */
 export interface StorageAdapter {
-  readonly provider: 'local' | 's3';
+  readonly provider: 'local' | 's3' | 'db';
   put(key: string, body: Buffer, mimeType: string): Promise<void>;
   /** URL temporal de descarga. Solo se llama tras validar permisos. */
   signedUrl(key: string, opts: { expiresInSeconds: number; fileName: string; mimeType: string }): Promise<string>;
 }
 
-/** Disco local para desarrollo y pruebas: URL firmada con HMAC servida por la propia API. */
-export class LocalStorage implements StorageAdapter {
-  readonly provider = 'local' as const;
+/** Base de los almacenamientos servidos por la propia API con URL firmada (HMAC) y temporal. */
+export abstract class SignedUrlStorage implements StorageAdapter {
+  abstract readonly provider: 'local' | 'db';
   constructor(
-    private readonly root: string,
     private readonly secret: string,
     private readonly publicBase: string,
   ) {}
 
-  private resolve(key: string): string {
-    const p = path.resolve(this.root, key);
-    if (!p.startsWith(path.resolve(this.root) + path.sep)) throw new Error('Clave de almacenamiento no válida');
-    return p;
-  }
-
-  async put(key: string, body: Buffer): Promise<void> {
-    const p = this.resolve(key);
-    await mkdir(path.dirname(p), { recursive: true });
-    await writeFile(p, body, { flag: 'wx' });
-  }
-
-  read(key: string): Promise<Buffer> {
-    return readFile(this.resolve(key));
-  }
+  abstract put(key: string, body: Buffer, mimeType: string): Promise<void>;
+  abstract read(key: string): Promise<Buffer>;
 
   async signedUrl(key: string, opts: { expiresInSeconds: number; fileName: string; mimeType: string }): Promise<string> {
     const exp = Math.floor(Date.now() / 1000) + opts.expiresInSeconds;
@@ -63,6 +52,59 @@ export class LocalStorage implements StorageAdapter {
 
   private sign(payload: string): string {
     return createHmac('sha256', this.secret).update(`file:${payload}`).digest('base64url');
+  }
+}
+
+/** Disco local para desarrollo y pruebas. */
+export class LocalStorage extends SignedUrlStorage {
+  readonly provider = 'local' as const;
+  constructor(
+    private readonly root: string,
+    secret: string,
+    publicBase: string,
+  ) {
+    super(secret, publicBase);
+  }
+
+  private resolve(key: string): string {
+    const p = path.resolve(this.root, key);
+    if (!p.startsWith(path.resolve(this.root) + path.sep)) throw new Error('Clave de almacenamiento no válida');
+    return p;
+  }
+
+  async put(key: string, body: Buffer): Promise<void> {
+    const p = this.resolve(key);
+    await mkdir(path.dirname(p), { recursive: true });
+    await writeFile(p, body, { flag: 'wx' });
+  }
+
+  read(key: string): Promise<Buffer> {
+    return readFile(this.resolve(key));
+  }
+}
+
+/** Solo entorno de revisión: binarios en la tabla file_blobs, aislados por empresa. */
+export class DbStorage extends SignedUrlStorage {
+  readonly provider = 'db' as const;
+  constructor(
+    private readonly db: Db,
+    secret: string,
+    publicBase: string,
+  ) {
+    super(secret, publicBase);
+  }
+
+  async put(key: string, body: Buffer): Promise<void> {
+    // La clave empieza por el id de la empresa (ver FilesService.upload).
+    const companyId = key.split('/')[0]!;
+    await withTenant(this.db, { companyId }, (tx) => tx.insert(fileBlobs).values({ storageKey: key, companyId, data: body }));
+  }
+
+  async read(key: string): Promise<Buffer> {
+    // Se llama solo tras verificar la firma de la URL temporal.
+    const [row] = await withSystem(this.db, (tx) => tx.select({ data: fileBlobs.data }).from(fileBlobs).where(eq(fileBlobs.storageKey, key)));
+    if (!row) throw new Error('Archivo no encontrado en el almacenamiento');
+    return row.data;
   }
 }
 
