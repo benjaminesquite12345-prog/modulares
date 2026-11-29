@@ -1,5 +1,13 @@
 # Changelog
 
+## Publicación de revisión (29/11/2026)
+
+- `render.yaml` y `scripts/render-start.mjs`: web y API en un solo servicio gratuito de Render.
+- `deploy.ts`: crea el rol de aplicación sin BYPASSRLS, aplica migraciones, carga permisos y crea el administrador inicial solo si no existe. Nunca imprime secretos.
+- Correo por la API HTTPS de Brevo (el plan gratuito de Render bloquea los puertos SMTP).
+- S3 compatible con Supabase Storage; variables vacías cuentan como no definidas.
+- Guía para no técnicos en `docs/publicar.md`.
+
 ## Fase 2 — Parte 2: fichas de componentes (29/11/2026)
 
 - Tablas `components`, `component_category_links`, `component_files` y `component_code_sequences`, con aislamiento por empresa y relaciones solo dentro de la misma empresa.

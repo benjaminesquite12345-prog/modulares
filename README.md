@@ -96,3 +96,9 @@ pnpm test:e2e      # Playwright: crea modulares_e2e desde cero y recorre las pan
 
 Necesita PostgreSQL con el rol `modulares_app` y la base `modulares_e2e`. Si tienes Chrome instalado
 y no quieres descargar Chromium, usa `PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome`.
+
+## Publicar para revisión
+
+Guía paso a paso con planes gratuitos (Render + Neon + Supabase + Brevo) en `docs/publicar.md`.
+`render.yaml` define un único servicio; `scripts/render-start.mjs` prepara la base de datos
+(`packages/db/src/scripts/deploy.ts`), arranca la API en el puerto interno 4000 y la web en `$PORT`.

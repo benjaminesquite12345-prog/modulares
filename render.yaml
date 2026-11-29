@@ -1,0 +1,55 @@
+# Publicación de revisión en el plan gratuito de Render (ver docs/publicar.md).
+# Un solo servicio: la web (Next.js) y la API (NestJS) corren juntas.
+services:
+  - type: web
+    name: modulares
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    buildCommand: npx --yes pnpm@10.28.0 install --frozen-lockfile && npx --yes pnpm@10.28.0 run build
+    startCommand: node scripts/render-start.mjs
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      # Secretos generados por Render; nadie necesita verlos.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CODE_SECRET
+        generateValue: true
+      - key: DATABASE_APP_PASSWORD
+        generateValue: true
+      # Se piden al crear el servicio (se copian desde Neon, Supabase y Brevo).
+      - key: DATABASE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        value: modulares
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: INITIAL_ADMIN_NAME
+        sync: false
+      - key: INITIAL_COMPANY_NAME
+        value: MODULARES (revisión)
+      - key: INITIAL_COMPANY_SLUG
+        value: modulares
+      # Empresa marcada como DEMO: entorno de revisión, no de trabajo real.
+      - key: INITIAL_COMPANY_DEMO
+        value: "true"

@@ -78,6 +78,9 @@ export class S3Storage implements StorageAdapter {
       region: opts.region,
       endpoint: opts.endpoint,
       forcePathStyle: Boolean(opts.endpoint),
+      // Proveedores compatibles con S3 (Supabase, MinIO, R2) no siempre aceptan las sumas CRC nuevas del SDK.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: { accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey },
     });
   }

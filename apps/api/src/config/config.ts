@@ -9,7 +9,9 @@ const schema = z.object({
   /** Secreto para el HMAC de los códigos por email (mínimo 32 caracteres). */
   CODE_SECRET: z.string().min(32),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
-  MAIL_TRANSPORT: z.enum(['smtp', 'memory', 'file']).default('smtp'),
+  MAIL_TRANSPORT: z.enum(['smtp', 'memory', 'file', 'brevo']).default('smtp'),
+  /** Solo con MAIL_TRANSPORT=brevo: clave de la API de Brevo (envío por HTTPS, sin puertos SMTP). */
+  BREVO_API_KEY: z.string().optional(),
   /** Solo con MAIL_TRANSPORT=file (desarrollo sin Docker): carpeta donde se guardan los correos. */
   MAIL_FILE_DIR: z.string().default('./mail-local'),
   SMTP_HOST: z.string().default('localhost'),
@@ -39,11 +41,16 @@ const schema = z.object({
 export type AppConfig = z.infer<typeof schema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = schema.safeParse(env);
+  // Una variable vacía cuenta como no definida (los paneles de alojamiento suelen crearlas así).
+  const clean = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ''));
+  const parsed = schema.safeParse(clean);
   if (!parsed.success) {
     // Se listan solo los nombres de las variables, nunca sus valores.
     const vars = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Configuración inválida o incompleta: ${vars}`);
+  }
+  if (parsed.data.MAIL_TRANSPORT === 'brevo' && !parsed.data.BREVO_API_KEY) {
+    throw new Error('Configuración inválida o incompleta: BREVO_API_KEY');
   }
   return parsed.data;
 }

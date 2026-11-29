@@ -39,9 +39,34 @@ export class MailService {
       await writeFile(path.join(this.cfg.MAIL_FILE_DIR, name), `Para: ${mail.to}\nAsunto: ${mail.subject}\n\n${mail.text}\n`);
       return;
     }
+    if (this.cfg.MAIL_TRANSPORT === 'brevo') {
+      await this.sendBrevo(mail);
+      this.logger.log(`Correo enviado: "${mail.subject}"`);
+      return;
+    }
     if (!this.transporter) return;
     await this.transporter.sendMail({ from: this.cfg.MAIL_FROM, ...mail });
     // No se registra el contenido: puede incluir códigos o enlaces de un solo uso.
     this.logger.log(`Correo enviado: "${mail.subject}"`);
+  }
+
+  /**
+   * Brevo por HTTPS: sirve en alojamientos que bloquean los puertos SMTP
+   * (por ejemplo, el plan gratuito de Render).
+   */
+  private async sendBrevo(mail: OutgoingMail): Promise<void> {
+    const m = this.cfg.MAIL_FROM.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+    const sender = m ? { name: m[1] || 'MODULARES', email: m[2]! } : { name: 'MODULARES', email: this.cfg.MAIL_FROM.trim() };
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': this.cfg.BREVO_API_KEY!, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender, to: [{ email: mail.to }], subject: mail.subject, textContent: mail.text }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      // Solo el estado y el código de error del proveedor; nunca el contenido del correo.
+      const body = (await res.json().catch(() => ({}))) as { code?: string };
+      throw new Error(`Brevo rechazó el envío: ${res.status} ${body.code ?? ''}`.trim());
+    }
   }
 }
