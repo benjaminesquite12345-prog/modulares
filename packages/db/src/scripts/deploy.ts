@@ -3,7 +3,7 @@ import path from 'node:path';
 import argon2 from 'argon2';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, createPool } from '../client';
-import { companies, companyMemberships, membershipRoles, roles, users } from '../schema';
+import { auditLogs, companies, companyMemberships, loginSessions, membershipRoles, roles, users } from '../schema';
 import { runMigrations } from './migrate';
 import { seedSystem } from './seed';
 
@@ -13,12 +13,16 @@ import { seedSystem } from './seed';
  * 2) aplica migraciones, 3) carga roles y permisos del sistema,
  * 4) crea la empresa inicial y su Administrador principal solo si aún no existen.
  * Es idempotente: se ejecuta en cada arranque. Nunca imprime contraseñas.
+ * Con RESET_INITIAL_ADMIN_PASSWORD=true, el administrador inicial que ya existe recupera
+ * la contraseña de INITIAL_ADMIN_PASSWORD (para cuando no hay correo que envíe el enlace).
  */
 export interface DeployOptions {
   ownerUrl: string;
   appPassword: string;
-  admin?: { email: string; password: string; username: string; fullName: string; companySlug: string; companyName: string; isDemo: boolean };
+  admin?: { email: string; password: string; username: string; fullName: string; companySlug: string; companyName: string; isDemo: boolean; resetPassword?: boolean };
 }
+
+export { resetAdminPassword };
 
 export async function deployDatabase(o: DeployOptions): Promise<void> {
   if (!/^[A-Za-z0-9+/=_-]{16,}$/.test(o.appPassword)) {
@@ -66,7 +70,11 @@ async function ensureInitialAdmin(url: string, a: NonNullable<DeployOptions['adm
   try {
     const email = a.email.trim().toLowerCase();
     const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
-    if (existing) return; // Ya existe: no se toca su contraseña ni su empresa.
+    if (existing) {
+      // Ya existe: no se toca su contraseña ni su empresa, salvo que se pida expresamente.
+      if (a.resetPassword) await resetAdminPassword(db, existing.id, a.password);
+      return;
+    }
     const [adminRole] = await db.select().from(roles).where(and(eq(roles.code, 'ADMIN'), isNull(roles.companyId)));
     const [company] = await db
       .insert(companies)
@@ -94,6 +102,27 @@ async function ensureInitialAdmin(url: string, a: NonNullable<DeployOptions['adm
   }
 }
 
+/** Restablece la contraseña desde el alojamiento: desbloquea, cierra sus sesiones y lo deja en la auditoría. */
+async function resetAdminPassword(db: ReturnType<typeof createDb>, userId: string, password: string) {
+  const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash, failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, userId));
+    await tx
+      .update(loginSessions)
+      .set({ revokedAt: new Date(), revokedReason: 'password_reset' })
+      .where(and(eq(loginSessions.userId, userId), isNull(loginSessions.revokedAt)));
+    await tx.insert(auditLogs).values({
+      companyId: null,
+      actorId: null,
+      action: 'auth.password_reset',
+      entityType: 'user',
+      entityId: userId,
+      reason: 'Restablecida desde el alojamiento (RESET_INITIAL_ADMIN_PASSWORD)',
+    });
+  });
+  console.warn('Contraseña del administrador inicial restablecida. Quita RESET_INITIAL_ADMIN_PASSWORD para que no se repita en cada arranque.');
+}
+
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isMain) {
   const env = process.env;
@@ -112,6 +141,7 @@ if (isMain) {
           companySlug: env.INITIAL_COMPANY_SLUG || 'modulares',
           companyName: env.INITIAL_COMPANY_NAME || 'MODULARES',
           isDemo: (env.INITIAL_COMPANY_DEMO || 'true') === 'true',
+          resetPassword: env.RESET_INITIAL_ADMIN_PASSWORD === 'true',
         }
       : undefined;
   if (admin && admin.password.length < 10) throw new Error('INITIAL_ADMIN_PASSWORD debe tener al menos 10 caracteres');

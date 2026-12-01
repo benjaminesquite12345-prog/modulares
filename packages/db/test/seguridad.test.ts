@@ -203,3 +203,27 @@ describe('familias, compatibilidades y solicitudes (Fase 2)', () => {
     }
   });
 });
+
+describe('recuperar al administrador inicial desde el alojamiento', () => {
+  it('cambia la contraseña, desbloquea, cierra sesiones y lo audita', async () => {
+    const { resetAdminPassword } = await import('../src/scripts/deploy');
+    const { createDb, createPool } = await import('../src/client');
+    const argon2 = (await import('argon2')).default;
+    const u = await owner.query(
+      `insert into users (full_name, username, email, password_hash, failed_login_count, locked_until) values ('Admin','reset.admin','reset.admin@test.local','x',5, now() + interval '1 hour') returning id`,
+    );
+    const id = u.rows[0].id;
+    const pool = createPool(ownerUrl, 1);
+    try {
+      await resetAdminPassword(createDb(pool), id, 'nueva-clave-2026');
+    } finally {
+      await pool.end();
+    }
+    const r = await owner.query('select password_hash, failed_login_count, locked_until from users where id=$1', [id]);
+    expect(await argon2.verify(r.rows[0].password_hash, 'nueva-clave-2026')).toBe(true);
+    expect(r.rows[0].failed_login_count).toBe(0);
+    expect(r.rows[0].locked_until).toBeNull();
+    const a = await owner.query(`select action from audit_logs where entity_id=$1`, [id]);
+    expect(a.rows.map((x) => x.action)).toEqual(['auth.password_reset']);
+  });
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## Recuperar la cuenta del administrador en la versión de revisión (01/12/2026)
+
+- `RESET_INITIAL_ADMIN_PASSWORD=true` en Render restablece la contraseña del administrador inicial con `INITIAL_ADMIN_PASSWORD`: desbloquea la cuenta, cierra sus sesiones y lo registra en la auditoría. Pasos en `docs/publicar.md`.
+
 ## Fase 2 — Parte 3: familias, compatibilidades y solicitudes (29/11/2026)
 
 - Tablas `furniture_families`, `component_compatibilities` y `component_requests` (Documento 03 §5), con aislamiento por empresa, sin borrado, estados válidos y relaciones solo dentro de la misma empresa.

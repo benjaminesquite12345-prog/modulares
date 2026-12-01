@@ -43,6 +43,19 @@ Versión de **revisión**: una sola cuenta (Render) y tres datos. No hace falta 
 En Render → servicio `modulares` → **Logs**. El registro dice qué falta (nunca muestra contraseñas).
 Cada cambio guardado en GitHub se publica solo.
 
+## Si el administrador olvida su contraseña
+
+En esta versión no se envían correos, así que «¿Olvidaste tu contraseña?» no puede mandar el enlace. Para los demás usuarios, el administrador restablece su acceso desde **Usuarios**. Para el propio administrador inicial:
+
+1. En Render, abre el servicio **modulares** → **Environment**.
+2. Cambia el valor de `INITIAL_ADMIN_PASSWORD` por la contraseña nueva (mínimo 10 caracteres, con letras y números).
+3. Añade la variable `RESET_INITIAL_ADMIN_PASSWORD` con el valor `true`.
+4. Pulsa **Save, rebuild, and deploy** y espera a que diga *Live* (unos 10 minutos).
+5. Entra con tu usuario y la contraseña nueva.
+6. Vuelve a **Environment** y **borra** `RESET_INITIAL_ADMIN_PASSWORD`. Si se queda, la contraseña volverá a ese valor en cada arranque.
+
+El cambio cierra las sesiones abiertas, quita cualquier bloqueo por intentos fallidos y queda en la auditoría.
+
 ## Invitar a otras personas
 
 Que entren a `/registro` con el identificador de empresa `modulares`. Tú los apruebas en **Administración → Usuarios**.
