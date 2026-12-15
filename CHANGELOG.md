@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 3 — Parte 1: módulos oficiales con versiones (15/12/2026)
+
+- Tablas `modules`, `module_versions`, `module_version_components`, `module_version_files` y `module_code_sequences` (Documento 03 §5), con aislamiento por empresa y relaciones solo dentro de la misma empresa.
+- Una versión aprobada no se modifica: lo impide la base de datos, y el desglose y los archivos de una versión solo se añaden.
+- El administrador crea módulos: código `MOD-0001` automático o manual (Q-10), nombre, familia, descripción, medidas generales, puestos y componentes del catálogo con su cantidad (y si es accesorio).
+- Cambiar medidas, puestos o componentes crea una versión nueva; las anteriores se consultan desde el historial. Cambiar nombre, código o familia no crea versión y queda en la auditoría.
+- Ficha: imagen, medidas, puestos, materiales (de sus componentes), precio «Sin precio (Fase 4)», desglose, planos y modelo SketchUp. Aviso «Reglas técnicas pendientes (Fase 4)».
+- Permisos nuevos `modules.read` (administrador, supervisor, diseñador) y `modules.manage` (administrador). La asesora de ventas no ve módulos ni sus archivos (Documento 04 §8). La sección «Módulos y configuraciones» queda habilitada.
+- 5 pruebas de API, 9 rutas nuevas en la matriz de permisos, 2 de base de datos, 1 de permisos y 4 de pantallas.
+
 ## Fase 2 — Parte 5: cierre (15/12/2026)
 
 - Matriz de permisos del catálogo: 38 rutas × 4 roles, escrita a mano según el Documento 04, más el rechazo sin sesión.

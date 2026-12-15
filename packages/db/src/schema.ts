@@ -7,6 +7,7 @@ import {
   inet,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -517,4 +518,99 @@ export const componentFavorites = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('component_favorites_user_component_uq').on(t.userId, t.componentId), index('component_favorites_company_user_idx').on(t.companyId, t.userId)],
+);
+
+/*
+ * Fase 3 — Parte 1: módulos oficiales versionados (Documento 03 §5, Documento 04 §6).
+ * Cada aprobación crea una versión nueva; las versiones aprobadas no se modifican.
+ * Cantidades y medidas las escribe el administrador; el precio llega en la Fase 4.
+ */
+
+export const modules = pgTable(
+  'modules',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    moduleCode: varchar('module_code', { length: 40 }).notNull(),
+    name: varchar('name', { length: 200 }).notNull(),
+    familyId: uuid('family_id').references(() => furnitureFamilies.id, { onDelete: 'restrict' }),
+    description: text('description'),
+    /** PUBLISHED | ARCHIVED (los borradores privados llegan en la Parte 2). */
+    publicationStatus: varchar('publication_status', { length: 20 }).notNull().default('PUBLISHED'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    uniqueIndex('modules_company_code_uq').on(t.companyId, sql`lower(${t.moduleCode})`),
+    index('modules_company_status_idx').on(t.companyId, t.publicationStatus),
+  ],
+);
+
+export const moduleVersions = pgTable(
+  'module_versions',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    moduleId: uuid('module_id').notNull().references(() => modules.id, { onDelete: 'restrict' }),
+    versionNumber: integer('version_number').notNull(),
+    versionLabel: varchar('version_label', { length: 40 }),
+    /** Medidas generales del módulo en mm: { lengthMm, widthMm, heightMm }. */
+    dimensions: jsonb('dimensions').notNull().default(sql`'{}'::jsonb`),
+    seatCount: integer('seat_count'),
+    /** APPROVED (los borradores y solicitudes llegan en la Parte 2). */
+    status: varchar('status', { length: 20 }).notNull().default('APPROVED'),
+    changeNote: varchar('change_note', { length: 500 }),
+    createdBy: uuid('created_by').notNull(),
+    approvedBy: uuid('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('module_versions_module_number_uq').on(t.moduleId, t.versionNumber)],
+);
+
+export const moduleVersionComponents = pgTable(
+  'module_version_components',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    moduleVersionId: uuid('module_version_id').notNull().references(() => moduleVersions.id, { onDelete: 'restrict' }),
+    componentId: uuid('component_id').notNull().references(() => components.id, { onDelete: 'restrict' }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    dimensionsOverride: jsonb('dimensions_override'),
+    /** Se llena al haber precios (Fase 4). */
+    unitPriceSnapshot: numeric('unit_price_snapshot', { precision: 14, scale: 2 }),
+    currencyCode: varchar('currency_code', { length: 3 }),
+    /** Los accesorios se incluyen en el precio del mueble y no se muestran aparte en la cotización. */
+    isAccessory: boolean('is_accessory').notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [uniqueIndex('module_version_components_uq').on(t.moduleVersionId, t.componentId)],
+);
+
+export const moduleVersionFiles = pgTable(
+  'module_version_files',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    moduleVersionId: uuid('module_version_id').notNull().references(() => moduleVersions.id, { onDelete: 'restrict' }),
+    fileId: uuid('file_id').notNull().references(() => files.id, { onDelete: 'restrict' }),
+    /** IMAGE | DRAWING | MODEL_3D */
+    fileType: varchar('file_type', { length: 20 }).notNull(),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('module_version_files_uq').on(t.moduleVersionId, t.fileId)],
+);
+
+/** Correlativo del código de módulo, por empresa. */
+export const moduleCodeSequences = pgTable(
+  'module_code_sequences',
+  {
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    prefix: varchar('prefix', { length: 20 }).notNull(),
+    lastValue: integer('last_value').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.prefix] })],
 );

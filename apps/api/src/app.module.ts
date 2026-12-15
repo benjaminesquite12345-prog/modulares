@@ -28,6 +28,8 @@ import { ComponentsService } from './catalog/components.service';
 import { FamiliesController } from './catalog/families.controller';
 import { FamiliesService } from './catalog/families.service';
 import { RequestsService } from './catalog/requests.service';
+import { ModulesController } from './modules/modules.controller';
+import { ModulesService } from './modules/modules.service';
 
 function storageFor(cfg: AppConfig, db: Db) {
   if (cfg.STORAGE_DRIVER === 'db') return new DbStorage(db, cfg.FILE_URL_SECRET ?? cfg.CODE_SECRET, cfg.WEB_ORIGIN);
@@ -56,7 +58,7 @@ export function buildAppModule(cfg: AppConfig) {
         skipIf: () => cfg.THROTTLE_DISABLED || (cfg.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on'),
       }),
     ],
-    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController, CatalogController, ComponentsController, FamiliesController],
+    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController, CatalogController, ComponentsController, FamiliesController, ModulesController],
     providers: [
       AuditService,
       MailService,
@@ -68,6 +70,7 @@ export function buildAppModule(cfg: AppConfig) {
       ComponentsService,
       FamiliesService,
       RequestsService,
+      ModulesService,
       { provide: STORAGE, inject: [DB], useFactory: (db: Db) => storageFor(cfg, db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: AuthGuard },

@@ -111,7 +111,7 @@ describe('restricciones de identidad', () => {
     expect(r.rows).toEqual(
       [...ROLE_CODES].sort().map((code) => ({ code, n: ROLE_PERMISSIONS[code].length })),
     );
-    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(13);
+    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(15);
   });
 });
 
@@ -247,5 +247,30 @@ describe('favoritos (Fase 2)', () => {
     } finally {
       await app.query('rollback');
     }
+  });
+});
+
+describe('módulos (Fase 3)', () => {
+  const uid = '00000000-0000-0000-0000-000000000004';
+
+  it('una versión aprobada no se modifica y su desglose no se cambia ni se borra', async () => {
+    const m = (await owner.query(`insert into modules (company_id, module_code, name, created_by) values ($1,'MOD-T1','Módulo',$2) returning id`, [companyA, uid])).rows[0].id;
+    const v = (await owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, m, uid])).rows[0].id;
+    await expect(owner.query(`update module_versions set seat_count = 4 where id = $1`, [v])).rejects.toThrow(/no se modifica/);
+    await expect(owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3)`, [companyA, m, uid])).rejects.toThrow(/duplicate key/);
+    await expect(app.query('update module_version_components set quantity = 1')).rejects.toThrow(/permission denied/);
+    await expect(app.query('delete from module_version_components')).rejects.toThrow(/permission denied/);
+    await expect(app.query('delete from modules')).rejects.toThrow(/permission denied/);
+  });
+
+  it('el desglose solo usa componentes de la misma empresa y cantidades positivas', async () => {
+    const m = (await owner.query(`insert into modules (company_id, module_code, name, created_by) values ($1,'MOD-T2','Módulo',$2) returning id`, [companyA, uid])).rows[0].id;
+    const v = (await owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, m, uid])).rows[0].id;
+    const cA = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'MT-1','Pieza',$2) returning id`, [companyA, uid])).rows[0].id;
+    const cB = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'MT-B','Pieza',$2) returning id`, [companyB, uid])).rows[0].id;
+    await expect(owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,1)`, [companyA, v, cB])).rejects.toThrow(/misma empresa/);
+    await expect(owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,0)`, [companyA, v, cA])).rejects.toThrow(/check constraint/);
+    const r = await asTenant(companyB, () => app.query('select id from modules'));
+    expect(r.rowCount).toBe(0);
   });
 });

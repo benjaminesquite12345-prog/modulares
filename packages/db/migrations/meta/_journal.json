@@ -85,6 +85,20 @@
       "when": 1797360313630,
       "tag": "0011_fase2_favoritos_seguridad",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797371937160,
+      "tag": "0012_fase3_modulos",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797371937912,
+      "tag": "0013_fase3_modulos_seguridad",
+      "breakpoints": true
     }
   ]
 }

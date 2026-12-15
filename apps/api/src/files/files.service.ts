@@ -3,7 +3,7 @@ import path from 'node:path';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { FILE_LIMITS } from '@modulares/contracts';
-import { componentFiles, files, withTenant, type Db } from '@modulares/db';
+import { componentFiles, files, moduleVersionFiles, withTenant, type Db } from '@modulares/db';
 import { PERMISSIONS } from '@modulares/permissions';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Errors } from '../common/errors';
@@ -91,15 +91,19 @@ export class FilesService {
   }
 
   /**
-   * Los archivos de fichas de componentes son parte del catálogo: quien no puede
-   * ver el catálogo (asesora de ventas) tampoco los obtiene por la ruta genérica.
+   * Los archivos de fichas de componentes y de módulos son parte del catálogo técnico:
+   * quien no puede verlo (asesora de ventas) tampoco los obtiene por la ruta genérica.
    */
   private async assertCatalogAccess(a: AuthContext, fileId: string) {
-    if (a.permissions.includes(PERMISSIONS.CATALOG_READ)) return;
-    const linked = await withTenant(this.db, { companyId: a.companyId, userId: a.userId }, (tx) =>
-      tx.select({ id: componentFiles.id }).from(componentFiles).where(eq(componentFiles.fileId, fileId)).limit(1),
-    );
-    if (linked.length) throw Errors.notFound();
+    const canCatalog = a.permissions.includes(PERMISSIONS.CATALOG_READ);
+    const canModules = a.permissions.includes(PERMISSIONS.MODULES_READ);
+    if (canCatalog && canModules) return;
+    const linked = await withTenant(this.db, { companyId: a.companyId, userId: a.userId }, async (tx) => {
+      const inCatalog = canCatalog ? [] : await tx.select({ id: componentFiles.id }).from(componentFiles).where(eq(componentFiles.fileId, fileId)).limit(1);
+      const inModules = canModules ? [] : await tx.select({ id: moduleVersionFiles.id }).from(moduleVersionFiles).where(eq(moduleVersionFiles.fileId, fileId)).limit(1);
+      return inCatalog.length + inModules.length;
+    });
+    if (linked) throw Errors.notFound();
   }
 
   /** Archivar (nunca borrar). Lo puede hacer quien lo subió o el administrador. */

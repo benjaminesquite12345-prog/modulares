@@ -67,10 +67,10 @@ test.describe.serial('Fase 1 de punta a punta', () => {
     await expect(page.getByText('Diseñador', { exact: true })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Principal' }).first();
     await expect(nav.getByRole('link', { name: 'Usuarios' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: /Módulos/ })).toContainText('Fase 3');
+    await expect(nav.getByRole('link', { name: /Reglas/ })).toContainText('Fase 4');
 
-    await page.goto('/app/modulos');
-    await expect(page.getByRole('heading', { name: 'Disponible en la Fase 3' })).toBeVisible();
+    await page.goto('/app/reglas');
+    await expect(page.getByRole('heading', { name: 'Disponible en la Fase 4' })).toBeVisible();
 
     // La restricción no depende de ocultar el menú: la URL directa tampoco funciona.
     await page.goto('/app/admin/usuarios');

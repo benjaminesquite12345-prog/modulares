@@ -4,7 +4,7 @@ import type { MailService } from '../src/mail/mail.service';
 import { CSRF, createCompanyWithUser, loginAgent, startApp } from './helpers';
 
 /**
- * Matriz de permisos de la Fase 2, ruta por ruta y rol por rol.
+ * Matriz de permisos del catálogo (Fase 2) y de módulos (Fase 3), ruta por ruta y rol por rol.
  * Lo esperado está escrito a mano según el Documento 04 §5 y §8 (no se deriva
  * del código), para que un cambio accidental en los permisos rompa esta prueba.
  * A = administrador, V = supervisor, D = diseñador, S = asesora de ventas.
@@ -57,6 +57,16 @@ const ROUTES: Array<[method: 'get' | 'post' | 'patch', path: string, allowed: Ro
   ['post', '/api/catalog/component-requests', ['A', 'D']],
   ['post', `/api/catalog/component-requests/${X}/approve`, ['A']],
   ['post', `/api/catalog/component-requests/${X}/reject`, ['A']],
+  // Fase 3 — Módulos: consultan administrador, supervisor y diseñador (la asesora no ve el desglose); solo el administrador los gestiona.
+  ['get', '/api/modules', ['A', 'V', 'D']],
+  ['get', `/api/modules/${X}`, ['A', 'V', 'D']],
+  ['get', `/api/modules/${X}/files/${Y}/url`, ['A', 'V', 'D']],
+  ['post', '/api/modules', ['A']],
+  ['patch', `/api/modules/${X}`, ['A']],
+  ['post', `/api/modules/${X}/versions`, ['A']],
+  ['post', `/api/modules/${X}/archive`, ['A']],
+  ['post', `/api/modules/${X}/restore`, ['A']],
+  ['post', `/api/modules/${X}/files`, ['A']],
 ];
 
 let app: NestExpressApplication;

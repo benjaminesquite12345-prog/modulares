@@ -39,11 +39,20 @@ describe('matriz de permisos', () => {
     }
   });
 
+  it('módulos: solo el administrador los gestiona; la asesora de ventas no ve el desglose', () => {
+    for (const role of ROLE_CODES) {
+      expect(roleHasPermission(role, 'modules.manage')).toBe(role === 'ADMIN');
+      expect(roleHasPermission(role, 'modules.read')).toBe(role !== 'SALES_ADVISOR');
+    }
+  });
+
   it('las secciones de fases futuras se marcan como no disponibles', () => {
     const lib = navForRole('DESIGNER').find((i) => i.key === 'library');
     expect(lib?.available).toBe(true);
     const modules = navForRole('DESIGNER').find((i) => i.key === 'modules');
-    expect(modules?.available).toBe(false);
+    expect(modules?.available).toBe(true);
+    const rules = navForRole('DESIGNER').find((i) => i.key === 'rules');
+    expect(rules?.available).toBe(false);
     const dash = navForRole('DESIGNER').find((i) => i.key === 'dashboard');
     expect(dash?.available).toBe(true);
   });

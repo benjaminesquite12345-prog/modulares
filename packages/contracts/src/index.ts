@@ -388,3 +388,104 @@ export interface ComparedComponent extends ComponentSummary {
   families: Array<{ id: string; code: string; name: string }>;
   referencePrice: null;
 }
+
+/* ───── Módulos (Fase 3, Parte 1) ───── */
+
+export const MODULE_FILE_TYPES = ['IMAGE', 'DRAWING', 'MODEL_3D'] as const;
+export type ModuleFileType = (typeof MODULE_FILE_TYPES)[number];
+export const MODULE_FILE_MIME: Record<ModuleFileType, readonly string[]> = {
+  IMAGE: ['image/png', 'image/jpeg', 'image/webp'],
+  DRAWING: ['application/pdf', 'image/png', 'image/jpeg'],
+  MODEL_3D: ['application/vnd.sketchup.skp'],
+};
+
+/** Cantidad escrita por el administrador: positiva, hasta 3 decimales. */
+const quantity = z.coerce
+  .number()
+  .positive()
+  .max(100000)
+  .refine((v) => Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6, 'max3decimals');
+
+export const moduleBomLineSchema = z.object({
+  componentId: z.uuid(),
+  quantity,
+  isAccessory: z.boolean().default(false),
+});
+
+/** Contenido de una versión: medidas generales, puestos y desglose. */
+export const moduleVersionInputSchema = z.object({
+  dimensions: dimensionsSchema.default({}),
+  seatCount: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(1000).optional()).transform((v) => v ?? null),
+  versionLabel: z.string().trim().max(40).optional().nullable().transform((v) => (v ? v : null)),
+  changeNote: z.string().trim().max(500).optional().nullable().transform((v) => (v ? v : null)),
+  components: z
+    .array(moduleBomLineSchema)
+    .min(1)
+    .max(200)
+    .refine((a) => new Set(a.map((l) => l.componentId)).size === a.length, 'duplicated'),
+});
+export type ModuleVersionInput = z.infer<typeof moduleVersionInputSchema>;
+
+export const moduleInfoSchema = z.object({
+  /** Vacío = se genera MOD-0001, MOD-0002… (Q-10). */
+  moduleCode: optionalCode(40),
+  name: z.string().trim().min(2).max(200),
+  familyId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  description: optionalText,
+});
+export type ModuleInfo = z.infer<typeof moduleInfoSchema>;
+
+export const moduleCreateSchema = moduleInfoSchema.extend({ version: moduleVersionInputSchema });
+export type ModuleCreateInput = z.infer<typeof moduleCreateSchema>;
+
+export const moduleListQuerySchema = z.object({
+  status: z.enum(['PUBLISHED', 'ARCHIVED', 'ALL']).default('PUBLISHED'),
+  q: z.string().trim().max(100).optional(),
+  familyId: z.uuid().optional(),
+});
+
+export const moduleFileLinkSchema = z.object({ fileId: z.uuid(), fileType: z.enum(MODULE_FILE_TYPES) });
+
+export type ModuleStatus = 'PUBLISHED' | 'ARCHIVED';
+
+export interface ModuleSummary {
+  id: string;
+  moduleCode: string;
+  name: string;
+  family: { id: string; code: string; name: string } | null;
+  publicationStatus: ModuleStatus;
+  versionNumber: number;
+  dimensions: Dimensions;
+  seatCount: number | null;
+  componentCount: number;
+  thumbnailUrl: string | null;
+  /** Precio: llega en la Fase 4. */
+  price: null;
+}
+
+export interface ModuleBomLine {
+  component: { id: string; modularCode: string; name: string; status: CatalogStatus; material: { code: string; name: string } | null; dimensions: Dimensions };
+  quantity: number;
+  isAccessory: boolean;
+}
+
+export interface ModuleVersionInfo {
+  id: string;
+  versionNumber: number;
+  versionLabel: string | null;
+  changeNote: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+}
+
+export interface ModuleDetail extends ModuleSummary {
+  description: string | null;
+  /** Versión mostrada (la vigente salvo que se pida otra). */
+  version: ModuleVersionInfo;
+  isCurrentVersion: boolean;
+  components: ModuleBomLine[];
+  /** Materiales que usan sus componentes, sin repetir. */
+  materials: Array<{ code: string; name: string }>;
+  files: Array<{ id: string; fileType: ModuleFileType; originalName: string; mimeType: string; sizeBytes: number }>;
+  versions: ModuleVersionInfo[];
+}
