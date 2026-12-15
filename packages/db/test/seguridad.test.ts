@@ -227,3 +227,25 @@ describe('recuperar al administrador inicial desde el alojamiento', () => {
     expect(a.rows.map((x) => x.action)).toEqual(['auth.password_reset']);
   });
 });
+
+describe('favoritos (Fase 2)', () => {
+  it('cada persona solo ve su propia lista y solo con componentes de su empresa', async () => {
+    const u1 = (await owner.query(`insert into users (full_name, username, email, password_hash) values ('U1','fav.u1','fav.u1@test.local','x') returning id`)).rows[0].id;
+    const u2 = (await owner.query(`insert into users (full_name, username, email, password_hash) values ('U2','fav.u2','fav.u2@test.local','x') returning id`)).rows[0].id;
+    const comp = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'FAV-1','Pieza',$2) returning id`, [companyA, u1])).rows[0].id;
+    const compB = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'FAV-B','Pieza',$2) returning id`, [companyB, u1])).rows[0].id;
+    await owner.query(`insert into component_favorites (company_id, user_id, component_id) values ($1,$2,$3), ($1,$4,$3)`, [companyA, u1, comp, u2]);
+    await expect(owner.query(`insert into component_favorites (company_id, user_id, component_id) values ($1,$2,$3)`, [companyA, u1, compB])).rejects.toThrow(/misma empresa/);
+    await app.query('begin');
+    try {
+      await app.query(`select set_config('app.company_id', $1, true), set_config('app.user_id', $2, true)`, [companyA, u1]);
+      const r = await app.query('select user_id from component_favorites');
+      expect(r.rows.map((x) => x.user_id)).toEqual([u1]);
+      // No puede borrar ni crear favoritos de otra persona.
+      expect((await app.query('delete from component_favorites where user_id = $1', [u2])).rowCount).toBe(0);
+      await expect(app.query(`insert into component_favorites (company_id, user_id, component_id) values ($1,$2,$3)`, [companyA, u2, comp])).rejects.toThrow(/row-level security/);
+    } finally {
+      await app.query('rollback');
+    }
+  });
+});

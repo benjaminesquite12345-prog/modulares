@@ -4,6 +4,9 @@ import {
   componentCategories,
   componentCategoryLinks,
   componentCodeSequences,
+  componentCompatibilities,
+  componentFavorites,
+  furnitureFamilies,
   componentFiles,
   components,
   files,
@@ -18,6 +21,9 @@ import {
   type ComponentDetail,
   type ComponentFileType,
   type ComponentInput,
+  type ComponentListQuery,
+  type ComparedComponent,
+  DIMENSION_KEYS,
   type ComponentSummary,
   type Dimensions,
 } from '@modulares/contracts';
@@ -33,13 +39,7 @@ const isUniqueViolation = (e: unknown) =>
   typeof e === 'object' && e !== null && ((e as { code?: string }).code === '23505' || (e as { cause?: { code?: string } }).cause?.code === '23505');
 const constraintOf = (e: unknown) => (e as { constraint?: string; cause?: { constraint?: string } }).constraint ?? (e as { cause?: { constraint?: string } }).cause?.constraint;
 
-export interface ComponentFilter {
-  status: CatalogStatus | 'ALL';
-  q?: string;
-  categoryId?: string;
-  materialId?: string;
-  familyId?: string;
-}
+export type ComponentFilter = ComponentListQuery;
 
 /**
  * Componentes oficiales (Documento 04 §5). Solo el administrador los crea y
@@ -88,13 +88,28 @@ export class ComponentsService {
           sql`exists (select 1 from component_compatibilities k where k.component_id = ${components.id} and k.furniture_family_id = ${f.familyId} and k.status = 'ACTIVE')`,
         );
       }
+      if (f.favorites) {
+        conds.push(sql`exists (select 1 from component_favorites v where v.component_id = ${components.id} and v.user_id = ${a.userId})`);
+      }
+      if (f.hasPhoto) {
+        conds.push(
+          sql`exists (select 1 from component_files p where p.component_id = ${components.id} and p.file_type = 'PHOTO' and p.status = 'ACTIVE')`,
+        );
+      }
+      // Rangos de medidas: un componente sin esa medida registrada no entra en un filtro por ella.
+      for (const k of DIMENSION_KEYS) {
+        const min = f[`min_${k}`];
+        const max = f[`max_${k}`];
+        if (min !== undefined) conds.push(sql`(${components.dimensions}->>${k})::numeric >= ${min}`);
+        if (max !== undefined) conds.push(sql`(${components.dimensions}->>${k})::numeric <= ${max}`);
+      }
       if (f.categoryId) {
         conds.push(
           sql`exists (select 1 from component_category_links l where l.component_id = ${components.id} and l.category_id = ${f.categoryId})`,
         );
       }
       const rows = await tx.select().from(components).where(and(...conds)).orderBy(asc(components.modularCode)).limit(500);
-      return this.summaries(tx, rows);
+      return this.summaries(tx, a, rows);
     });
   }
 
@@ -105,7 +120,7 @@ export class ComponentsService {
   private async detail(tx: Tx, a: AuthContext, id: string): Promise<ComponentDetail> {
     const [c] = await tx.select().from(components).where(and(eq(components.id, id), eq(components.companyId, a.companyId)));
     if (!c) throw Errors.notFound();
-    const [summary] = await this.summaries(tx, [c]);
+    const [summary] = await this.summaries(tx, a, [c]);
     const fileRows = await tx
       .select({ link: componentFiles, file: files })
       .from(componentFiles)
@@ -132,9 +147,28 @@ export class ComponentsService {
     };
   }
 
-  private async summaries(tx: Tx, rows: Array<typeof components.$inferSelect>): Promise<ComponentSummary[]> {
+  private async summaries(tx: Tx, a: AuthContext, rows: Array<typeof components.$inferSelect>): Promise<ComponentSummary[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
+    const favs = await tx
+      .select({ id: componentFavorites.componentId })
+      .from(componentFavorites)
+      .where(and(eq(componentFavorites.userId, a.userId), inArray(componentFavorites.componentId, ids)));
+    const photos = await tx
+      .select({ componentId: componentFiles.componentId, storageKey: files.storageKey, originalName: files.originalName, mimeType: files.mimeType })
+      .from(componentFiles)
+      .innerJoin(files, eq(files.id, componentFiles.fileId))
+      .where(
+        and(
+          inArray(componentFiles.componentId, ids),
+          eq(componentFiles.fileType, 'PHOTO'),
+          eq(componentFiles.isPrimary, true),
+          eq(componentFiles.status, 'ACTIVE'),
+          eq(files.status, 'ACTIVE'),
+        ),
+      );
+    const thumbs = new Map<string, string>();
+    for (const p of photos) thumbs.set(p.componentId, await this.filesService.signedUrlFor(p));
     const matIds = [...new Set(rows.map((r) => r.materialId).filter((x): x is string => !!x))];
     const mats = matIds.length
       ? await tx.select({ id: materials.id, code: materials.code, name: materials.name }).from(materials).where(inArray(materials.id, matIds))
@@ -154,7 +188,48 @@ export class ComponentsService {
       material: mats.find((m) => m.id === r.materialId) ?? null,
       categories: cats.filter((c) => c.componentId === r.id).map(({ componentId: _c, ...rest }) => rest),
       dimensions: (r.dimensions ?? {}) as Dimensions,
+      isFavorite: favs.some((f) => f.id === r.id),
+      thumbnailUrl: thumbs.get(r.id) ?? null,
     }));
+  }
+
+  /* ───── Favoritos (una lista personal por usuario) y comparador ───── */
+
+  setFavorite(a: AuthContext, id: string, on: boolean) {
+    return this.tx(a, async (tx) => {
+      const [c] = await tx.select({ id: components.id }).from(components).where(and(eq(components.id, id), eq(components.companyId, a.companyId)));
+      if (!c) throw Errors.notFound();
+      if (on) {
+        await tx.insert(componentFavorites).values({ companyId: a.companyId, userId: a.userId, componentId: id }).onConflictDoNothing();
+      } else {
+        await tx.delete(componentFavorites).where(and(eq(componentFavorites.userId, a.userId), eq(componentFavorites.componentId, id)));
+      }
+      return { isFavorite: on };
+    });
+  }
+
+  /** Hasta 4 componentes lado a lado, en el orden pedido. */
+  compare(a: AuthContext, ids: string[]): Promise<ComparedComponent[]> {
+    return this.tx(a, async (tx) => {
+      const rows = await tx.select().from(components).where(and(eq(components.companyId, a.companyId), inArray(components.id, ids)));
+      if (rows.length !== ids.length) throw Errors.notFound();
+      const sums = await this.summaries(tx, a, rows);
+      const fams = await tx
+        .select({ componentId: componentCompatibilities.componentId, id: furnitureFamilies.id, code: furnitureFamilies.code, name: furnitureFamilies.name })
+        .from(componentCompatibilities)
+        .innerJoin(furnitureFamilies, eq(furnitureFamilies.id, componentCompatibilities.furnitureFamilyId))
+        .where(and(inArray(componentCompatibilities.componentId, ids), eq(componentCompatibilities.status, 'ACTIVE')))
+        .orderBy(asc(furnitureFamilies.name));
+      return ids.map((id) => {
+        const r = rows.find((x) => x.id === id)!;
+        return {
+          ...sums.find((x) => x.id === id)!,
+          description: r.description,
+          families: fams.filter((f) => f.componentId === id).map(({ componentId: _c, ...f }) => f),
+          referencePrice: null,
+        };
+      });
+    });
   }
 
   /* ───── Alta y edición (solo administrador) ───── */

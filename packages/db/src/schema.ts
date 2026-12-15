@@ -502,3 +502,19 @@ export const componentRequests = pgTable(
   },
   (t) => [index('component_requests_company_status_idx').on(t.companyId, t.status, t.createdAt)],
 );
+
+/*
+ * Fase 2 — Parte 4: favoritos (Documento 03 §5, Documento 04 §5).
+ * Una sola lista personal por usuario; sin colecciones adicionales.
+ */
+export const componentFavorites = pgTable(
+  'component_favorites',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    componentId: uuid('component_id').notNull().references(() => components.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('component_favorites_user_component_uq').on(t.userId, t.componentId), index('component_favorites_company_user_idx').on(t.companyId, t.userId)],
+);

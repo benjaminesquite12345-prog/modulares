@@ -261,10 +261,29 @@ export const componentFileLinkSchema = z.object({
   versionLabel: z.string().trim().max(40).optional().nullable().transform((v) => (v ? v : null)),
 });
 
+const flag = z.enum(['true', 'false']).optional().transform((v) => v === 'true');
+
+/** Rango de medidas: «desde» y «hasta» en mm para cada medida (Documento 04 §5: búsqueda por dimensiones). */
+export const DIMENSION_RANGE_KEYS = DIMENSION_KEYS.flatMap((k) => [`min_${k}`, `max_${k}`] as const);
+
 export const componentListQuerySchema = catalogListQuerySchema.extend({
   categoryId: z.uuid().optional(),
   materialId: z.uuid().optional(),
   familyId: z.uuid().optional(),
+  /** Solo mis favoritos. */
+  favorites: flag,
+  /** Solo los que tienen fotografía (imagen de referencia). */
+  hasPhoto: flag,
+  ...(Object.fromEntries(DIMENSION_KEYS.flatMap((k) => [[`min_${k}`, mm], [`max_${k}`, mm]])) as Record<`${'min' | 'max'}_${DimensionKey}`, typeof mm>),
+});
+export type ComponentListQuery = z.infer<typeof componentListQuerySchema>;
+
+export const MAX_COMPARE = 4;
+export const compareQuerySchema = z.object({
+  ids: z
+    .string()
+    .transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(z.uuid()).min(2).max(MAX_COMPARE).refine((a) => new Set(a).size === a.length, 'duplicated')),
 });
 
 export interface ComponentSummary {
@@ -276,6 +295,10 @@ export interface ComponentSummary {
   material: { id: string; code: string; name: string } | null;
   categories: Array<{ id: string; code: string; name: string; isPrimary: boolean }>;
   dimensions: Dimensions;
+  /** En la lista personal de favoritos de quien consulta. */
+  isFavorite: boolean;
+  /** URL temporal de la foto principal (imagen de referencia), si la hay. */
+  thumbnailUrl: string | null;
 }
 
 export interface ComponentFileView {
@@ -357,4 +380,11 @@ export interface ComponentRequestView {
   createdComponent: { id: string; modularCode: string } | null;
   createdAt: string;
   reviewedAt: string | null;
+}
+
+/** Un componente en el comparador (hasta 4). Sin precio hasta la Fase 4. */
+export interface ComparedComponent extends ComponentSummary {
+  description: string | null;
+  families: Array<{ id: string; code: string; name: string }>;
+  referencePrice: null;
 }

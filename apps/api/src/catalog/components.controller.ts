@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { componentFileLinkSchema, componentInputSchema, componentListQuerySchema } from '@modulares/contracts';
+import { compareQuerySchema, componentFileLinkSchema, componentInputSchema, componentListQuerySchema } from '@modulares/contracts';
 import { PERMISSIONS } from '@modulares/permissions';
 import { Auth, RequirePermissions } from '../common/decorators';
 import { clientMeta, type AuthContext } from '../common/request';
@@ -15,6 +15,27 @@ export class ComponentsController {
   @RequirePermissions(PERMISSIONS.CATALOG_READ)
   list(@Auth() a: AuthContext, @Query() q: unknown) {
     return this.components.list(a, parse(componentListQuerySchema, q));
+  }
+
+  /** Antes de ':id' para que «compare» no se lea como un identificador. */
+  @Get('compare')
+  @RequirePermissions(PERMISSIONS.CATALOG_READ)
+  compare(@Auth() a: AuthContext, @Query() q: unknown) {
+    return this.components.compare(a, parse(compareQuerySchema, q).ids);
+  }
+
+  @Post(':id/favorite')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.CATALOG_READ)
+  favorite(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.components.setFavorite(a, id, true);
+  }
+
+  @Post(':id/unfavorite')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSIONS.CATALOG_READ)
+  unfavorite(@Auth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.components.setFavorite(a, id, false);
   }
 
   @Get(':id')

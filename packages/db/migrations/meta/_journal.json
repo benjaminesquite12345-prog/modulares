@@ -71,6 +71,20 @@
       "when": 1795920997515,
       "tag": "0009_fase2_familias_solicitudes_seguridad",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797360312988,
+      "tag": "0010_fase2_favoritos",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797360313630,
+      "tag": "0011_fase2_favoritos_seguridad",
+      "breakpoints": true
     }
   ]
 }

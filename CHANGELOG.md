@@ -1,5 +1,13 @@
 # Changelog
 
+## Fase 2 — Parte 4: biblioteca con búsqueda, favoritos y comparador (15/12/2026)
+
+- Búsqueda (Documento 04 §5): código MODULARES y de fabricación, nombre, descripción, categoría (se toma como «tipo»), material, familia compatible, rangos de medidas (desde/hasta en mm) y «solo con foto». Los componentes sin una medida registrada no entran en un filtro por esa medida. El filtro por precio llega con los precios en la Fase 4.
+- Miniatura de la foto principal en la lista (imagen de referencia).
+- Favoritos: tabla `component_favorites`, una sola lista personal por usuario (unique usuario + componente). La base de datos impide ver o cambiar la lista de otra persona.
+- Comparador de 2 a 4 componentes, lado a lado, con las filas distintas resaltadas. El servidor rechaza más de 4.
+- 4 pruebas de API, 1 de base de datos y 2 de pantallas nuevas.
+
 ## Recuperar la cuenta del administrador en la versión de revisión (01/12/2026)
 
 - `RESET_INITIAL_ADMIN_PASSWORD=true` en Render restablece la contraseña del administrador inicial con `INITIAL_ADMIN_PASSWORD`: desbloquea la cuenta, cierra sus sesiones y lo registra en la auditoría. Pasos en `docs/publicar.md`.

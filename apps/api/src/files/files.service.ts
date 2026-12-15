@@ -79,6 +79,11 @@ export class FilesService {
     return { url, expiresAt: new Date(Date.now() + URL_TTL_SECONDS * 1000).toISOString() };
   }
 
+  /** Firma una URL temporal para un archivo ya autorizado por quien llama (miniaturas del catálogo). */
+  signedUrlFor(f: { storageKey: string; originalName: string; mimeType: string }) {
+    return this.storage.signedUrl(f.storageKey, { expiresInSeconds: URL_TTL_SECONDS, fileName: f.originalName, mimeType: f.mimeType });
+  }
+
   async metadata(a: AuthContext, fileId: string) {
     const f = await this.find(a, fileId);
     await this.assertCatalogAccess(a, fileId);

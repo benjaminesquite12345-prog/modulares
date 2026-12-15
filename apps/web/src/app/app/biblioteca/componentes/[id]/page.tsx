@@ -13,7 +13,8 @@ import {
 import { Alert, Badge, Button, Card, Select } from '@/components/ui';
 import { useSession } from '@/components/session';
 import { api, ApiError } from '@/lib/api';
-import { useFamilies } from '@/lib/catalog';
+import { useCompare, useFamilies } from '@/lib/catalog';
+import { FavoriteButton } from '@/components/favorite-button';
 import { errorMessage, useI18n } from '@/i18n';
 
 type Msg = { kind: 'error' | 'success'; text: string } | null;
@@ -118,6 +119,7 @@ export default function ComponentSheet({ params }: { params: Promise<{ id: strin
   const { d, locale } = useI18n();
   const manage = can('catalog.manage');
   const [c, setC] = useState<ComponentDetail | null>(null);
+  const compare = useCompare();
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const inputs = useRef<Partial<Record<ComponentFileType, HTMLInputElement | null>>>({});
@@ -175,7 +177,10 @@ export default function ComponentSheet({ params }: { params: Promise<{ id: strin
       <Link href="/app/biblioteca" className="text-sm text-brand-700 hover:underline">← {d.catalog.backToList}</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">{c.name} {c.status === 'ARCHIVED' && <Badge>{d.catalog.statuses.ARCHIVED}</Badge>}</h2>
+          <h2 className="flex items-center gap-2 text-xl font-semibold">
+            <FavoriteButton c={c} onChange={(on) => setC({ ...c, isFavorite: on })} />
+            {c.name} {c.status === 'ARCHIVED' && <Badge>{d.catalog.statuses.ARCHIVED}</Badge>}
+          </h2>
           <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
             <div><dt className="inline text-slate-500">{d.catalog.modularCode}: </dt><dd className="inline font-mono font-medium">{c.modularCode}</dd></div>
             <div>
@@ -184,6 +189,15 @@ export default function ComponentSheet({ params }: { params: Promise<{ id: strin
             </div>
           </dl>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            aria-pressed={compare.has(c.id)}
+            disabled={!compare.has(c.id) && compare.full}
+            onClick={() => compare.toggle({ id: c.id, modularCode: c.modularCode })}
+          >
+            {compare.has(c.id) ? d.catalog.removeFromCompare : d.catalog.addToCompare}
+          </Button>
         {manage && (
           <div className="flex gap-2">
             {c.status === 'ACTIVE' && (
@@ -196,6 +210,7 @@ export default function ComponentSheet({ params }: { params: Promise<{ id: strin
             </Button>
           </div>
         )}
+        </div>
       </div>
       {!manage && <Alert kind="info">{d.catalog.readOnly}</Alert>}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}

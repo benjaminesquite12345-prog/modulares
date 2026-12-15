@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { DIMENSION_KEYS, type CategoryView, type DimensionKey, type Dimensions, type FamilyView, type MaterialView } from '@modulares/contracts';
+import { DIMENSION_KEYS, MAX_COMPARE, type CategoryView, type DimensionKey, type Dimensions, type FamilyView, type MaterialView } from '@modulares/contracts';
 import { api } from './api';
 
 /** Ordena las categorías como árbol (padre antes que hijos) con su profundidad. */
@@ -57,4 +57,47 @@ export function formatDimensions(dims: Dimensions, labels: Record<DimensionKey, 
   return DIMENSION_KEYS.filter((k) => dims[k] !== undefined)
     .map((k) => `${labels[k]} ${nf.format(dims[k]!)} mm`)
     .join(' · ');
+}
+
+/* ───── Selección para el comparador (hasta 4), guardada en la pestaña del navegador ───── */
+
+const COMPARE_KEY = 'modulares.compare';
+const COMPARE_EVENT = 'modulares-compare';
+
+export type CompareItem = { id: string; modularCode: string };
+
+function readCompare(): CompareItem[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(COMPARE_KEY) ?? '[]');
+    return Array.isArray(v) ? v.slice(0, MAX_COMPARE) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function useCompare() {
+  const [items, setItems] = useState<CompareItem[]>([]);
+  useEffect(() => {
+    const sync = () => setItems(readCompare());
+    sync();
+    window.addEventListener(COMPARE_EVENT, sync);
+    return () => window.removeEventListener(COMPARE_EVENT, sync);
+  }, []);
+  const save = (next: CompareItem[]) => {
+    sessionStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(COMPARE_EVENT));
+  };
+  const has = (id: string) => items.some((i) => i.id === id);
+  return {
+    items,
+    has,
+    full: items.length >= MAX_COMPARE,
+    toggle: (c: CompareItem) => save(has(c.id) ? items.filter((i) => i.id !== c.id) : [...items, c].slice(0, MAX_COMPARE)),
+    clear: () => save([]),
+  };
+}
+
+/** Marca o quita un favorito; devuelve el nuevo estado. */
+export function toggleFavorite(id: string, on: boolean) {
+  return api<{ isFavorite: boolean }>(`/catalog/components/${id}/${on ? 'favorite' : 'unfavorite'}`, { method: 'POST', json: {} });
 }
