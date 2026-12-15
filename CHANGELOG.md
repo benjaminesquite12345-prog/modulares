@@ -1,5 +1,11 @@
 # Changelog
 
+## Fase 2 — Parte 5: cierre (15/12/2026)
+
+- Matriz de permisos del catálogo: 38 rutas × 4 roles, escrita a mano según el Documento 04, más el rechazo sin sesión.
+- Pruebas de pantallas por rol: el supervisor consulta, marca favoritos y compara sin poder modificar; la asesora de ventas no ve la biblioteca.
+- Documento de cierre `docs/fases/fase-2.md` y trazabilidad de la Fase 2. 158 pruebas en total, todas pasan.
+
 ## Fase 2 — Parte 4: biblioteca con búsqueda, favoritos y comparador (15/12/2026)
 
 - Búsqueda (Documento 04 §5): código MODULARES y de fabricación, nombre, descripción, categoría (se toma como «tipo»), material, familia compatible, rangos de medidas (desde/hasta en mm) y «solo con foto». Los componentes sin una medida registrada no entran en un filtro por esa medida. El filtro por precio llega con los precios en la Fase 4.
