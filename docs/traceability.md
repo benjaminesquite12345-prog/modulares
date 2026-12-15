@@ -31,7 +31,7 @@ Relaciona cada requisito de la Fase 1 (Documento 01 y Documento 04) con el códi
 | Requisito (Documento 04 §5, §8; Documento 03 §5) | Dónde está | Prueba |
 |---|---|---|
 | Solo el administrador crea el catálogo oficial | `catalog/*.controller.ts` (`catalog.manage`) | api: matriz de permisos; e2e: «el diseñador consulta sin poder editar», «el supervisor … no modifica» |
-| Asesora de ventas sin acceso a la biblioteca | `packages/permissions`, `files/files.service.ts` | api: matriz de permisos, «la asesora no obtiene archivos del catálogo»; e2e: «la asesora de ventas no ve la biblioteca» |
+| Asesora de ventas sin acceso a la biblioteca | `packages/permissions`, `files/files.service.ts` | api: matriz de permisos, «la asesora no ve nada» (incluye archivos por la ruta genérica); e2e: «la asesora de ventas no ve la biblioteca» |
 | Categorías ilimitadas y propuestas del diseñador | `catalog/catalog.service.ts`, `0003_fase2_seguridad.sql` | api: catalog (9); db: «una categoría no puede colgar de otra empresa»; e2e: propuesta aprobada |
 | Dos códigos visibles y buscables | `catalog/components.service.ts` | api: «genera el código MODULARES», «el código de fabricación es opcional, único y buscable» |
 | Sin medidas ni precios inventados | `packages/contracts` (`dimensionsSchema`), ficha | contracts: «normaliza medidas sin inventar valores»; api: «guarda solo las medidas escritas» |
