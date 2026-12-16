@@ -531,12 +531,21 @@ export const modules = pgTable(
   {
     id: id(),
     companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
-    moduleCode: varchar('module_code', { length: 40 }).notNull(),
+    /** Nulo mientras es un borrador del diseñador: el código oficial se asigna al aprobarlo. */
+    moduleCode: varchar('module_code', { length: 40 }),
     name: varchar('name', { length: 200 }).notNull(),
     familyId: uuid('family_id').references(() => furnitureFamilies.id, { onDelete: 'restrict' }),
     description: text('description'),
-    /** PUBLISHED | ARCHIVED (los borradores privados llegan en la Parte 2). */
+    /**
+     * Oficiales: PUBLISHED | ARCHIVED.
+     * Borradores del diseñador (Parte 2): PRIVATE → PENDING → PUBLISHED (módulo nuevo) o MERGED
+     * (aprobado como versión nueva del módulo de origen); DISCARDED si el diseñador lo descarta.
+     */
     publicationStatus: varchar('publication_status', { length: 20 }).notNull().default('PUBLISHED'),
+    /** Versión oficial de la que se duplicó el borrador. */
+    sourceVersionId: uuid('source_version_id'),
+    /** Última nota del administrador al rechazar el borrador. */
+    reviewNote: varchar('review_note', { length: 500 }),
     createdBy: uuid('created_by').notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -559,7 +568,7 @@ export const moduleVersions = pgTable(
     /** Medidas generales del módulo en mm: { lengthMm, widthMm, heightMm }. */
     dimensions: jsonb('dimensions').notNull().default(sql`'{}'::jsonb`),
     seatCount: integer('seat_count'),
-    /** APPROVED (los borradores y solicitudes llegan en la Parte 2). */
+    /** DRAFT (editable) | PENDING (enviada a aprobación) | APPROVED (inmutable). */
     status: varchar('status', { length: 20 }).notNull().default('APPROVED'),
     changeNote: varchar('change_note', { length: 500 }),
     createdBy: uuid('created_by').notNull(),

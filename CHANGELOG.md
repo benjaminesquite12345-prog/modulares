@@ -1,5 +1,16 @@
 # Changelog
 
+## Fase 3 — Parte 2: el diseñador duplica y ajusta módulos (16/12/2026)
+
+- Permiso nuevo `modules.design` (diseñador y administrador): duplicar un módulo oficial en un borrador privado, ajustarlo y enviarlo a aprobación (Documento 04 §6).
+- Estados de módulo: borrador privado, por aprobar, aprobado como versión y descartado, además de publicado y archivado. Un borrador no tiene código hasta que se aprueba.
+- Privacidad: un borrador privado solo lo ve su autor; el administrador lo ve desde que se envía. Mientras está por aprobar no se puede editar.
+- La base de datos solo deja cambiar el desglose de un borrador; una versión aprobada sigue siendo intocable.
+- El administrador aprueba como **versión nueva del módulo de origen** (la anterior se conserva) o como **módulo oficial nuevo** con su código, o lo devuelve al autor con una nota.
+- La ficha del borrador muestra qué cambió respecto a la versión de origen (nombre, medidas, puestos, componentes añadidos, quitados o con otra cantidad). No se calcula nada: las reglas llegan en la Fase 4.
+- Pestañas «Oficiales», «Mis borradores» y «Por aprobar». Todo queda en la auditoría.
+- 3 pruebas de API, 6 rutas nuevas en la matriz de permisos, 2 de base de datos y 3 de pantallas.
+
 ## Fase 3 — Parte 1: módulos oficiales con versiones (15/12/2026)
 
 - Tablas `modules`, `module_versions`, `module_version_components`, `module_version_files` y `module_code_sequences` (Documento 03 §5), con aislamiento por empresa y relaciones solo dentro de la misma empresa.

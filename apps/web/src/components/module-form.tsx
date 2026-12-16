@@ -17,8 +17,9 @@ type Line = { componentId: string; quantity: string; isAccessory: boolean };
  * - mode «create»: datos del módulo + contenido de la versión 1.
  * - mode «info»: código, nombre, familia y descripción (no crea versión).
  * - mode «version»: contenido de una versión nueva, partiendo de la vigente.
+ * - mode «draft»: borrador privado del diseñador (datos + contenido, sin código).
  */
-export function ModuleForm({ mode, initial, onSaved, onCancel }: { mode: 'create' | 'info' | 'version'; initial?: ModuleDetail; onSaved: (m: ModuleDetail) => void; onCancel: () => void }) {
+export function ModuleForm({ mode, initial, onSaved, onCancel }: { mode: 'create' | 'info' | 'version' | 'draft'; initial?: ModuleDetail; onSaved: (m: ModuleDetail) => void; onCancel: () => void }) {
   const { d, f } = useI18n();
   const t = d.modules;
   const fams = useFamilies();
@@ -33,8 +34,8 @@ export function ModuleForm({ mode, initial, onSaved, onCancel }: { mode: 'create
   const [lines, setLines] = useState<Line[]>(
     initial?.components.map((c) => ({ componentId: c.component.id, quantity: String(c.quantity), isAccessory: c.isAccessory })) ?? [{ componentId: '', quantity: '', isAccessory: false }],
   );
-  const [versionLabel, setVersionLabel] = useState('');
-  const [changeNote, setChangeNote] = useState('');
+  const [versionLabel, setVersionLabel] = useState(mode === 'draft' ? (initial?.version.versionLabel ?? '') : '');
+  const [changeNote, setChangeNote] = useState(mode === 'draft' ? (initial?.version.changeNote ?? '') : '');
 
   useEffect(() => {
     if (mode !== 'info') api<ComponentSummary[]>('/catalog/components').then(setComps).catch(() => setComps([]));
@@ -56,7 +57,9 @@ export function ModuleForm({ mode, initial, onSaved, onCancel }: { mode: 'create
         ? api<ModuleDetail>('/modules', { method: 'POST', json: { ...info(), version: content() } })
         : mode === 'info'
           ? api<ModuleDetail>(`/modules/${initial!.id}`, { method: 'PATCH', json: info() })
-          : api<ModuleDetail>(`/modules/${initial!.id}/versions`, { method: 'POST', json: content() }),
+          : mode === 'draft'
+            ? api<ModuleDetail>(`/modules/${initial!.id}/draft`, { method: 'PUT', json: { name, familyId: familyId || null, description, version: content() } })
+            : api<ModuleDetail>(`/modules/${initial!.id}/versions`, { method: 'POST', json: content() }),
     );
     if (saved) onSaved(saved);
   }
@@ -65,7 +68,7 @@ export function ModuleForm({ mode, initial, onSaved, onCancel }: { mode: 'create
     Object.keys(form.fieldErrors).some((x) => x === k || x.startsWith(`${k}.`) || x === `version.${k}` || x.startsWith(`version.${k}.`)) ? d.errors.VALIDATION_ERROR : undefined;
   // Conserva en la lista los componentes actuales aunque estén archivados.
   const options = [...(initial?.components.map((c) => c.component).filter((c) => !comps?.some((x) => x.id === c.id)) ?? []), ...(comps ?? [])];
-  const title = mode === 'create' ? t.newModule : mode === 'info' ? t.editInfo : `${t.newVersion} (${t.version} ${(initial?.versionNumber ?? 0) + 1})`;
+  const title = mode === 'draft' ? t.draftTitle : mode === 'create' ? t.newModule : mode === 'info' ? t.editInfo : `${t.newVersion} (${t.version} ${(initial?.versionNumber ?? 0) + 1})`;
 
   return (
     <Card className="p-5">
@@ -73,13 +76,16 @@ export function ModuleForm({ mode, initial, onSaved, onCancel }: { mode: 'create
         <div className="sm:col-span-2">
           <h2 className="text-base font-semibold">{title}</h2>
           {mode === 'version' && <p className="mt-1 text-sm text-slate-600">{f(t.versionHelp, { n: (initial?.versionNumber ?? 0) + 1 })}</p>}
+          {mode === 'draft' && <p className="mt-1 text-sm text-slate-600">{t.draftHelp}</p>}
         </div>
 
         {mode !== 'version' && (
           <>
-            <Field label={t.code} hint={t.autoCodeHint} error={err('moduleCode')}>
-              {(id, desc) => <Input id={id} aria-describedby={desc} maxLength={40} value={moduleCode} onChange={(e) => setModuleCode(e.target.value)} />}
-            </Field>
+            {mode !== 'draft' && (
+              <Field label={t.code} hint={t.autoCodeHint} error={err('moduleCode')}>
+                {(id, desc) => <Input id={id} aria-describedby={desc} maxLength={40} value={moduleCode} onChange={(e) => setModuleCode(e.target.value)} />}
+              </Field>
+            )}
             <Field label={d.catalog.name} error={err('name')}>
               {(id, desc) => <Input id={id} aria-describedby={desc} required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}
             </Field>

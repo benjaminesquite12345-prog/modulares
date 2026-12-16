@@ -19,8 +19,10 @@ import {
   MODULE_FILE_MIME,
   type CatalogStatus,
   type Dimensions,
+  type ModuleApproveInput,
   type ModuleCreateInput,
   type ModuleDetail,
+  type ModuleDraftInput,
   type ModuleFileType,
   type ModuleInfo,
   type ModuleStatus,
@@ -28,6 +30,7 @@ import {
   type ModuleVersionInfo,
   type ModuleVersionInput,
 } from '@modulares/contracts';
+import { PERMISSIONS } from '@modulares/permissions';
 import { DB } from '../database/database.module';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Errors } from '../common/errors';
@@ -71,15 +74,38 @@ export class ModulesService {
 
   /* ───── Consulta ───── */
 
-  list(a: AuthContext, f: { status: ModuleStatus | 'ALL'; q?: string; familyId?: string }) {
+  list(a: AuthContext, f: { status: 'PUBLISHED' | 'ARCHIVED' | 'ALL' | 'MINE' | 'PENDING'; q?: string; familyId?: string }) {
     return this.tx(a, async (tx) => {
       const conds = [eq(modules.companyId, a.companyId)];
-      if (f.status !== 'ALL') conds.push(eq(modules.publicationStatus, f.status));
+      if (f.status === 'MINE') {
+        // Mis borradores: privados y enviados a aprobación.
+        conds.push(eq(modules.createdBy, a.userId), inArray(modules.publicationStatus, ['PRIVATE', 'PENDING']));
+      } else if (f.status === 'PENDING') {
+        conds.push(eq(modules.publicationStatus, 'PENDING'));
+        if (!this.isAdmin(a)) conds.push(eq(modules.createdBy, a.userId));
+      } else {
+        conds.push(f.status === 'ALL' ? inArray(modules.publicationStatus, ['PUBLISHED', 'ARCHIVED']) : eq(modules.publicationStatus, f.status));
+      }
       if (f.familyId) conds.push(eq(modules.familyId, f.familyId));
       if (f.q) conds.push(or(ilike(modules.moduleCode, likeTerm(f.q)), ilike(modules.name, likeTerm(f.q)), ilike(modules.description, likeTerm(f.q)))!);
-      const rows = await tx.select().from(modules).where(and(...conds)).orderBy(asc(modules.moduleCode)).limit(500);
+      const rows = await tx.select().from(modules).where(and(...conds)).orderBy(sql`${modules.moduleCode} nulls last`, desc(modules.createdAt)).limit(500);
       return this.summaries(tx, rows);
     });
+  }
+
+  private isAdmin(a: AuthContext) {
+    return a.permissions.includes(PERMISSIONS.MODULES_MANAGE);
+  }
+
+  /**
+   * Oficiales: los ve quien tiene `modules.read`. Borradores: su autor; el administrador
+   * los ve desde que se envían a aprobación (un borrador privado es solo de su autor).
+   */
+  private canSee(a: AuthContext, m: ModuleRow) {
+    if (m.publicationStatus === 'PUBLISHED' || m.publicationStatus === 'ARCHIVED') return true;
+    if (m.publicationStatus === 'DISCARDED') return false;
+    if (m.createdBy === a.userId) return true;
+    return this.isAdmin(a) && (m.publicationStatus === 'PENDING' || m.publicationStatus === 'MERGED');
   }
 
   private async latest(tx: Tx, moduleIds: string[]): Promise<Map<string, VersionRow>> {
@@ -87,7 +113,7 @@ export class ModulesService {
     const rows = await tx
       .selectDistinctOn([moduleVersions.moduleId])
       .from(moduleVersions)
-      .where(and(inArray(moduleVersions.moduleId, moduleIds), eq(moduleVersions.status, 'APPROVED')))
+      .where(inArray(moduleVersions.moduleId, moduleIds))
       .orderBy(moduleVersions.moduleId, desc(moduleVersions.versionNumber));
     return new Map(rows.map((v) => [v.moduleId, v]));
   }
@@ -122,6 +148,8 @@ export class ModulesService {
       : [];
     const thumbs = new Map<string, string>();
     for (const i of images) thumbs.set(i.v, await this.filesService.signedUrlFor(i));
+    const authorIds = [...new Set(rows.map((r) => r.createdBy))];
+    const authors = await tx.select({ id: users.id, fullName: users.fullName }).from(users).where(inArray(users.id, authorIds));
     return rows.map((r) => {
       const v = vs.get(r.id)!;
       return {
@@ -136,6 +164,7 @@ export class ModulesService {
         componentCount: counts.find((c) => c.v === v.id)?.n ?? 0,
         thumbnailUrl: thumbs.get(v.id) ?? null,
         price: null,
+        createdBy: authors.find((u) => u.id === r.createdBy) ?? { id: r.createdBy, fullName: '—' },
       };
     });
   }
@@ -146,12 +175,12 @@ export class ModulesService {
 
   private async detail(tx: Tx, a: AuthContext, id: string, versionNumber?: number): Promise<ModuleDetail> {
     const [m] = await tx.select().from(modules).where(and(eq(modules.id, id), eq(modules.companyId, a.companyId)));
-    if (!m) throw Errors.notFound();
+    if (!m || !this.canSee(a, m)) throw Errors.notFound();
     const all = await tx
       .select({ v: moduleVersions, approver: users.fullName })
       .from(moduleVersions)
       .leftJoin(users, eq(users.id, moduleVersions.approvedBy))
-      .where(and(eq(moduleVersions.moduleId, id), eq(moduleVersions.status, 'APPROVED')))
+      .where(eq(moduleVersions.moduleId, id))
       .orderBy(desc(moduleVersions.versionNumber));
     const current = all[0]!;
     const shown = versionNumber ? all.find((x) => x.v.versionNumber === versionNumber) : current;
@@ -200,7 +229,19 @@ export class ModulesService {
       materials: [...mats.values()],
       files: fileRows.map((f) => ({ ...f, fileType: f.fileType as ModuleFileType })),
       versions: all.map(info),
+      source: await this.sourceOf(tx, m),
+      reviewNote: m.reviewNote,
     };
+  }
+
+  private async sourceOf(tx: Tx, m: ModuleRow): Promise<ModuleDetail['source']> {
+    if (!m.sourceVersionId) return null;
+    const [r] = await tx
+      .select({ moduleId: modules.id, moduleCode: modules.moduleCode, name: modules.name, versionNumber: moduleVersions.versionNumber })
+      .from(moduleVersions)
+      .innerJoin(modules, eq(modules.id, moduleVersions.moduleId))
+      .where(eq(moduleVersions.id, m.sourceVersionId));
+    return r ?? null;
   }
 
   /* ───── Alta, versiones y estado (solo administrador) ───── */
@@ -263,7 +304,7 @@ export class ModulesService {
   setStatus(a: AuthContext, id: string, status: ModuleStatus, meta: Meta) {
     return this.tx(a, async (tx) => {
       const [m] = await tx.select().from(modules).where(and(eq(modules.id, id), eq(modules.companyId, a.companyId))).for('update');
-      if (!m) throw Errors.notFound();
+      if (!m || !['PUBLISHED', 'ARCHIVED'].includes(m.publicationStatus)) throw Errors.notFound();
       if (m.publicationStatus !== status) {
         await tx.update(modules).set({ publicationStatus: status, updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
         await this.log(a, tx, status === 'ARCHIVED' ? 'module.archived' : 'module.restored', id, { status: m.publicationStatus }, { status }, meta);
@@ -274,7 +315,7 @@ export class ModulesService {
 
   private async lockActive(tx: Tx, a: AuthContext, id: string) {
     const [m] = await tx.select().from(modules).where(and(eq(modules.id, id), eq(modules.companyId, a.companyId))).for('update');
-    if (!m) throw Errors.notFound();
+    if (!m || !['PUBLISHED', 'ARCHIVED'].includes(m.publicationStatus)) throw Errors.notFound();
     if (m.publicationStatus !== 'PUBLISHED') throw Errors.conflict('MODULE_ARCHIVED', 'Recupera el módulo antes de editarlo');
     return m;
   }
@@ -286,14 +327,8 @@ export class ModulesService {
     if (f.status !== 'ACTIVE') throw Errors.conflict('FAMILY_ARCHIVED', 'La familia está archivada');
   }
 
-  private async insertVersion(tx: Tx, a: AuthContext, moduleId: string, versionNumber: number, input: ModuleVersionInput) {
-    const ids = input.components.map((c) => c.componentId);
-    const found = await tx
-      .select({ id: components.id, status: components.status })
-      .from(components)
-      .where(and(eq(components.companyId, a.companyId), inArray(components.id, ids)));
-    if (found.length !== ids.length) throw new AppError(HttpStatus.BAD_REQUEST, 'COMPONENT_NOT_FOUND', 'Algún componente no existe');
-    if (found.some((c) => c.status !== 'ACTIVE')) throw Errors.conflict('COMPONENT_ARCHIVED', 'Algún componente está archivado');
+  private async insertVersion(tx: Tx, a: AuthContext, moduleId: string, versionNumber: number, input: ModuleVersionInput, status: 'APPROVED' | 'DRAFT' = 'APPROVED') {
+    await this.assertComponents(tx, a, input);
     const [v] = await tx
       .insert(moduleVersions)
       .values({
@@ -304,22 +339,37 @@ export class ModulesService {
         dimensions: input.dimensions,
         seatCount: input.seatCount,
         changeNote: input.changeNote,
+        status,
         createdBy: a.userId,
-        approvedBy: a.userId,
-        approvedAt: new Date(),
+        approvedBy: status === 'APPROVED' ? a.userId : null,
+        approvedAt: status === 'APPROVED' ? new Date() : null,
       })
       .returning();
+    await this.insertBom(tx, a, v!.id, input);
+    return v!;
+  }
+
+  private async assertComponents(tx: Tx, a: AuthContext, input: ModuleVersionInput) {
+    const ids = input.components.map((c) => c.componentId);
+    const found = await tx
+      .select({ id: components.id, status: components.status })
+      .from(components)
+      .where(and(eq(components.companyId, a.companyId), inArray(components.id, ids)));
+    if (found.length !== ids.length) throw new AppError(HttpStatus.BAD_REQUEST, 'COMPONENT_NOT_FOUND', 'Algún componente no existe');
+    if (found.some((c) => c.status !== 'ACTIVE')) throw Errors.conflict('COMPONENT_ARCHIVED', 'Algún componente está archivado');
+  }
+
+  private async insertBom(tx: Tx, a: AuthContext, versionId: string, input: ModuleVersionInput) {
     await tx.insert(moduleVersionComponents).values(
       input.components.map((c, i) => ({
         companyId: a.companyId,
-        moduleVersionId: v!.id,
+        moduleVersionId: versionId,
         componentId: c.componentId,
         quantity: String(c.quantity),
         isAccessory: c.isAccessory,
         sortOrder: i,
       })),
     );
-    return v!;
   }
 
   /** MOD-0001, MOD-0002…, saltando códigos ya usados a mano (Q-10). */
@@ -348,6 +398,153 @@ export class ModulesService {
     };
   }
 
+  /* ───── Borradores del diseñador (Parte 2) ───── */
+
+  /** Duplica la versión vigente de un módulo oficial en un borrador privado del diseñador. */
+  duplicate(a: AuthContext, id: string, meta: Meta) {
+    return this.tx(a, async (tx) => {
+      const src = await this.detail(tx, a, id);
+      if (src.publicationStatus !== 'PUBLISHED') throw Errors.conflict('MODULE_NOT_PUBLISHED', 'Solo se duplican módulos publicados');
+      const [m] = await tx
+        .insert(modules)
+        .values({
+          companyId: a.companyId,
+          moduleCode: null,
+          name: src.name,
+          familyId: src.family?.id ?? null,
+          description: src.description,
+          publicationStatus: 'PRIVATE',
+          sourceVersionId: src.version.id,
+          createdBy: a.userId,
+        })
+        .returning();
+      const content: ModuleVersionInput = {
+        dimensions: src.dimensions,
+        seatCount: src.seatCount,
+        versionLabel: null,
+        changeNote: null,
+        components: src.components.map((c) => ({ componentId: c.component.id, quantity: c.quantity, isAccessory: c.isAccessory })),
+      };
+      const [v] = await tx
+        .insert(moduleVersions)
+        .values({ companyId: a.companyId, moduleId: m!.id, versionNumber: 1, dimensions: content.dimensions, seatCount: content.seatCount, status: 'DRAFT', createdBy: a.userId })
+        .returning();
+      // El borrador conserva el desglose aunque algún componente se haya archivado; al guardarlo se comprueba.
+      await this.insertBom(tx, a, v!.id, content);
+      const srcFiles = await tx.select().from(moduleVersionFiles).where(eq(moduleVersionFiles.moduleVersionId, src.version.id));
+      if (srcFiles.length) {
+        await tx.insert(moduleVersionFiles).values(srcFiles.map((f) => ({ companyId: a.companyId, moduleVersionId: v!.id, fileId: f.fileId, fileType: f.fileType, createdBy: a.userId })));
+      }
+      await this.log(a, tx, 'module.duplicated', m!.id, null, { from: src.moduleCode, version: src.versionNumber }, meta);
+      return this.detail(tx, a, m!.id);
+    });
+  }
+
+  private async lockDraft(tx: Tx, a: AuthContext, id: string, statuses: ModuleStatus[]) {
+    const [m] = await tx.select().from(modules).where(and(eq(modules.id, id), eq(modules.companyId, a.companyId))).for('update');
+    if (!m || !this.canSee(a, m) || !['PRIVATE', 'PENDING'].includes(m.publicationStatus)) throw Errors.notFound();
+    if (!statuses.includes(m.publicationStatus as ModuleStatus)) throw Errors.conflict('INVALID_STATE', 'Esta acción no está disponible en el estado actual');
+    const [v] = await tx.select().from(moduleVersions).where(eq(moduleVersions.moduleId, id)).orderBy(desc(moduleVersions.versionNumber)).limit(1);
+    return { m, v: v! };
+  }
+
+  /** Solo su autor edita un borrador privado. Cambiar medidas o cantidades no aplica reglas: llegan en la Fase 4. */
+  saveDraft(a: AuthContext, id: string, input: ModuleDraftInput, meta: Meta) {
+    return this.tx(a, async (tx) => {
+      const { m, v } = await this.lockDraft(tx, a, id, ['PRIVATE']);
+      if (m.createdBy !== a.userId) throw Errors.forbidden();
+      if (input.familyId !== m.familyId) await this.assertFamily(tx, a, input.familyId);
+      await this.assertComponents(tx, a, input.version);
+      const before = await this.detail(tx, a, id);
+      await tx.update(modules).set({ name: input.name, familyId: input.familyId, description: input.description, updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
+      await tx
+        .update(moduleVersions)
+        .set({ dimensions: input.version.dimensions, seatCount: input.version.seatCount, changeNote: input.version.changeNote, versionLabel: input.version.versionLabel })
+        .where(eq(moduleVersions.id, v.id));
+      await tx.delete(moduleVersionComponents).where(eq(moduleVersionComponents.moduleVersionId, v.id));
+      await this.insertBom(tx, a, v.id, input.version);
+      const after = await this.detail(tx, a, id);
+      await this.log(a, tx, 'module.draft_saved', id, this.auditView(before), this.auditView(after), meta);
+      return after;
+    });
+  }
+
+  submit(a: AuthContext, id: string, meta: Meta) {
+    return this.tx(a, async (tx) => {
+      const { m, v } = await this.lockDraft(tx, a, id, ['PRIVATE']);
+      if (m.createdBy !== a.userId) throw Errors.forbidden();
+      const d = await this.detail(tx, a, id);
+      await this.assertComponents(tx, a, { ...d, versionLabel: null, changeNote: null, components: d.components.map((c) => ({ componentId: c.component.id, quantity: c.quantity, isAccessory: c.isAccessory })) });
+      await tx.update(modules).set({ publicationStatus: 'PENDING', updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
+      await tx.update(moduleVersions).set({ status: 'PENDING' }).where(eq(moduleVersions.id, v.id));
+      await this.log(a, tx, 'module.submitted', id, { status: 'PRIVATE' }, { status: 'PENDING' }, meta);
+      return this.detail(tx, a, id);
+    });
+  }
+
+  discard(a: AuthContext, id: string, meta: Meta) {
+    return this.tx(a, async (tx) => {
+      const { m } = await this.lockDraft(tx, a, id, ['PRIVATE']);
+      if (m.createdBy !== a.userId) throw Errors.forbidden();
+      await tx.update(modules).set({ publicationStatus: 'DISCARDED', updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
+      await this.log(a, tx, 'module.discarded', id, { status: 'PRIVATE' }, { status: 'DISCARDED' }, meta);
+    });
+  }
+
+  /** El administrador devuelve el borrador a su autor con una nota; vuelve a ser privado y editable. */
+  reject(a: AuthContext, id: string, note: string, meta: Meta) {
+    return this.tx(a, async (tx) => {
+      const { v } = await this.lockDraft(tx, a, id, ['PENDING']);
+      await tx.update(modules).set({ publicationStatus: 'PRIVATE', reviewNote: note, updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
+      await tx.update(moduleVersions).set({ status: 'DRAFT' }).where(eq(moduleVersions.id, v.id));
+      await this.audit.record(
+        { companyId: a.companyId, actorId: a.userId, action: 'module.draft_rejected', entityType: 'module', entityId: id, before: { status: 'PENDING' }, after: { status: 'PRIVATE' }, reason: note, ip: meta.ip, userAgent: meta.userAgent },
+        tx,
+      );
+    });
+  }
+
+  /**
+   * Aprobación oficial (Documento 04 §6): como módulo nuevo (recibe su código) o como
+   * versión nueva del módulo de origen, cuya versión anterior se conserva.
+   */
+  approve(a: AuthContext, id: string, input: ModuleApproveInput, meta: Meta) {
+    return this.tx(a, async (tx) => {
+      const { m, v } = await this.lockDraft(tx, a, id, ['PENDING']);
+      const d = await this.detail(tx, a, id);
+      const content: ModuleVersionInput = {
+        dimensions: d.dimensions,
+        seatCount: d.seatCount,
+        versionLabel: d.version.versionLabel,
+        changeNote: d.version.changeNote,
+        components: d.components.map((c) => ({ componentId: c.component.id, quantity: c.quantity, isAccessory: c.isAccessory })),
+      };
+      await this.assertComponents(tx, a, content);
+      if (input.as === 'NEW_MODULE') {
+        const moduleCode = input.moduleCode ?? (await this.nextCode(tx, a));
+        await tx.update(modules).set({ moduleCode, publicationStatus: 'PUBLISHED', reviewNote: null, updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
+        await tx.update(moduleVersions).set({ status: 'APPROVED', approvedBy: a.userId, approvedAt: new Date() }).where(eq(moduleVersions.id, v.id));
+        const after = await this.detail(tx, a, id);
+        await this.log(a, tx, 'module.draft_approved', id, { status: 'PENDING' }, { as: 'NEW_MODULE', ...this.auditView(after) }, meta);
+        return after;
+      }
+      if (!d.source) throw Errors.conflict('MODULE_NO_SOURCE', 'Este borrador no viene de un módulo oficial');
+      const target = d.source.moduleId;
+      const before = await this.detail(tx, a, target);
+      await this.lockActive(tx, a, target);
+      const nv = await this.insertVersion(tx, a, target, before.versionNumber + 1, { ...content, changeNote: content.changeNote ?? `Propuesta de ${d.createdBy.fullName}` });
+      const prevFiles = await tx.select().from(moduleVersionFiles).where(eq(moduleVersionFiles.moduleVersionId, before.version.id));
+      if (prevFiles.length) {
+        await tx.insert(moduleVersionFiles).values(prevFiles.map((f) => ({ companyId: a.companyId, moduleVersionId: nv.id, fileId: f.fileId, fileType: f.fileType, createdBy: a.userId })));
+      }
+      await tx.update(modules).set({ publicationStatus: 'MERGED', reviewNote: null, updatedAt: new Date(), updatedBy: a.userId }).where(eq(modules.id, id));
+      const after = await this.detail(tx, a, target);
+      await this.log(a, tx, 'module.version_approved', target, this.auditView(before), { ...this.auditView(after), fromDraft: id, author: d.createdBy.fullName }, meta);
+      await this.log(a, tx, 'module.draft_approved', id, { status: 'PENDING' }, { as: 'NEW_VERSION', module: before.moduleCode, version: after.versionNumber }, meta);
+      return after;
+    });
+  }
+
   /* ───── Archivos (se añaden a la versión vigente) ───── */
 
   attachFile(a: AuthContext, id: string, input: { fileId: string; fileType: ModuleFileType }, meta: Meta) {
@@ -372,6 +569,7 @@ export class ModulesService {
 
   async fileUrl(a: AuthContext, id: string, linkId: string) {
     const fileId = await this.tx(a, async (tx) => {
+      await this.detail(tx, a, id); // comprueba que puede ver el módulo (borradores incluidos)
       const [l] = await tx
         .select({ fileId: moduleVersionFiles.fileId })
         .from(moduleVersionFiles)

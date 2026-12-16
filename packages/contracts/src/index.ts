@@ -439,18 +439,36 @@ export const moduleCreateSchema = moduleInfoSchema.extend({ version: moduleVersi
 export type ModuleCreateInput = z.infer<typeof moduleCreateSchema>;
 
 export const moduleListQuerySchema = z.object({
-  status: z.enum(['PUBLISHED', 'ARCHIVED', 'ALL']).default('PUBLISHED'),
+  /** MINE: mis borradores (privados y enviados); PENDING: enviados a aprobación. */
+  status: z.enum(['PUBLISHED', 'ARCHIVED', 'ALL', 'MINE', 'PENDING']).default('PUBLISHED'),
   q: z.string().trim().max(100).optional(),
   familyId: z.uuid().optional(),
 });
 
 export const moduleFileLinkSchema = z.object({ fileId: z.uuid(), fileType: z.enum(MODULE_FILE_TYPES) });
 
-export type ModuleStatus = 'PUBLISHED' | 'ARCHIVED';
+export type ModuleStatus = 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE' | 'PENDING' | 'MERGED' | 'DISCARDED';
+
+/** Borrador del diseñador: datos y contenido; el código oficial lo pone el administrador al aprobar. */
+export const moduleDraftSchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  familyId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  description: optionalText,
+  version: moduleVersionInputSchema,
+});
+export type ModuleDraftInput = z.infer<typeof moduleDraftSchema>;
+
+/** Aprobar un borrador como módulo oficial nuevo o como versión nueva del módulo del que se duplicó. */
+export const moduleApproveSchema = z.discriminatedUnion('as', [
+  z.object({ as: z.literal('NEW_MODULE'), moduleCode: optionalCode(40) }),
+  z.object({ as: z.literal('NEW_VERSION') }),
+]);
+export type ModuleApproveInput = z.infer<typeof moduleApproveSchema>;
 
 export interface ModuleSummary {
   id: string;
-  moduleCode: string;
+  /** Nulo en borradores. */
+  moduleCode: string | null;
   name: string;
   family: { id: string; code: string; name: string } | null;
   publicationStatus: ModuleStatus;
@@ -461,6 +479,8 @@ export interface ModuleSummary {
   thumbnailUrl: string | null;
   /** Precio: llega en la Fase 4. */
   price: null;
+  /** Autor del borrador (en módulos oficiales, quien lo creó). */
+  createdBy: { id: string; fullName: string };
 }
 
 export interface ModuleBomLine {
@@ -488,4 +508,7 @@ export interface ModuleDetail extends ModuleSummary {
   materials: Array<{ code: string; name: string }>;
   files: Array<{ id: string; fileType: ModuleFileType; originalName: string; mimeType: string; sizeBytes: number }>;
   versions: ModuleVersionInfo[];
+  /** Módulo oficial y versión de los que se duplicó este borrador. */
+  source: { moduleId: string; moduleCode: string | null; name: string; versionNumber: number } | null;
+  reviewNote: string | null;
 }

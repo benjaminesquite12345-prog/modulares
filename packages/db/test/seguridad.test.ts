@@ -111,7 +111,7 @@ describe('restricciones de identidad', () => {
     expect(r.rows).toEqual(
       [...ROLE_CODES].sort().map((code) => ({ code, n: ROLE_PERMISSIONS[code].length })),
     );
-    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(15);
+    expect(ROLE_PERMISSIONS.ADMIN).toHaveLength(16);
   });
 });
 
@@ -258,19 +258,53 @@ describe('módulos (Fase 3)', () => {
     const v = (await owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, m, uid])).rows[0].id;
     await expect(owner.query(`update module_versions set seat_count = 4 where id = $1`, [v])).rejects.toThrow(/no se modifica/);
     await expect(owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3)`, [companyA, m, uid])).rejects.toThrow(/duplicate key/);
-    await expect(app.query('update module_version_components set quantity = 1')).rejects.toThrow(/permission denied/);
-    await expect(app.query('delete from module_version_components')).rejects.toThrow(/permission denied/);
+    expect((await app.query('update module_version_components set quantity = 1')).rowCount).toBe(0);
+    // Sin contexto de empresa la aplicación no alcanza ninguna línea; con él, el disparador protege las aprobadas (ver borradores).
+    expect((await app.query('delete from module_version_components')).rowCount).toBe(0);
     await expect(app.query('delete from modules')).rejects.toThrow(/permission denied/);
   });
 
   it('el desglose solo usa componentes de la misma empresa y cantidades positivas', async () => {
     const m = (await owner.query(`insert into modules (company_id, module_code, name, created_by) values ($1,'MOD-T2','Módulo',$2) returning id`, [companyA, uid])).rows[0].id;
+    // Versión y desglose en la misma transacción, como hace la aplicación.
+    await owner.query('begin');
     const v = (await owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, m, uid])).rows[0].id;
     const cA = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'MT-1','Pieza',$2) returning id`, [companyA, uid])).rows[0].id;
     const cB = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'MT-B','Pieza',$2) returning id`, [companyB, uid])).rows[0].id;
+    await owner.query('savepoint s1');
     await expect(owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,1)`, [companyA, v, cB])).rejects.toThrow(/misma empresa/);
+    await owner.query('rollback to savepoint s1');
     await expect(owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,0)`, [companyA, v, cA])).rejects.toThrow(/check constraint/);
+    await owner.query('rollback');
     const r = await asTenant(companyB, () => app.query('select id from modules'));
     expect(r.rowCount).toBe(0);
+  });
+});
+
+describe('borradores de módulos (Fase 3)', () => {
+  const uid = '00000000-0000-0000-0000-000000000005';
+
+  it('el desglose de un borrador se cambia; el de una versión aprobada no, ni siquiera añadiendo líneas después', async () => {
+    const comp = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'BR-1','Pieza',$2) returning id`, [companyA, uid])).rows[0].id;
+    const comp2 = (await owner.query(`insert into components (company_id, modular_code, name, created_by) values ($1,'BR-2','Pieza',$2) returning id`, [companyA, uid])).rows[0].id;
+    const draft = (await owner.query(`insert into modules (company_id, name, publication_status, created_by) values ($1,'Borrador','PRIVATE',$2) returning id`, [companyA, uid])).rows[0].id;
+    const dv = (await owner.query(`insert into module_versions (company_id, module_id, version_number, status, created_by) values ($1,$2,1,'DRAFT',$3) returning id`, [companyA, draft, uid])).rows[0].id;
+    await owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,1)`, [companyA, dv, comp]);
+    await owner.query(`update module_version_components set quantity = 2 where module_version_id = $1`, [dv]);
+    await owner.query(`delete from module_version_components where module_version_id = $1`, [dv]);
+
+    const off = (await owner.query(`insert into modules (company_id, module_code, name, created_by) values ($1,'MOD-BR','Oficial',$2) returning id`, [companyA, uid])).rows[0].id;
+    await owner.query('begin');
+    const ov = (await owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, off, uid])).rows[0].id;
+    await owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,1)`, [companyA, ov, comp]);
+    await owner.query('commit');
+    // Fuera de la transacción que creó la versión ya no se puede cambiar ni añadir.
+    await expect(owner.query(`update module_version_components set quantity = 5 where module_version_id = $1`, [ov])).rejects.toThrow(/no se modifica/);
+    await expect(owner.query(`delete from module_version_components where module_version_id = $1`, [ov])).rejects.toThrow(/no se modifica/);
+    await expect(owner.query(`insert into module_version_components (company_id, module_version_id, component_id, quantity) values ($1,$2,$3,1)`, [companyA, ov, comp2])).rejects.toThrow(/no se modifica/);
+  });
+
+  it('un módulo oficial necesita código; un borrador no', async () => {
+    await expect(owner.query(`insert into modules (company_id, name, created_by) values ($1,'Sin código',$2)`, [companyA, uid])).rejects.toThrow(/check constraint/);
   });
 });

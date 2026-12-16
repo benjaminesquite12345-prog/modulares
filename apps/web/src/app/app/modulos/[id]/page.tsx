@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { MODULE_FILE_MIME, MODULE_FILE_TYPES, type ModuleDetail, type ModuleFileType } from '@modulares/contracts';
-import { Alert, Badge, Button, Card } from '@/components/ui';
+import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
 import { useSession } from '@/components/session';
 import { api, ApiError } from '@/lib/api';
 import { formatDimensions } from '@/lib/catalog';
@@ -13,10 +14,17 @@ type Msg = { kind: 'error' | 'success'; text: string } | null;
 /** Ficha y detalle de un módulo: imagen, medidas, puestos, precio, componentes, materiales, archivos y versiones. */
 export default function ModuleSheet({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can } = useSession();
+  const { can, me } = useSession();
   const { d, f, locale } = useI18n();
   const t = d.modules;
+  const router = useRouter();
   const manage = can('modules.manage');
+  const design = can('modules.design');
+  const [src, setSrc] = useState<ModuleDetail | null>(null);
+  const [approveAs, setApproveAs] = useState<'NEW_VERSION' | 'NEW_MODULE'>('NEW_VERSION');
+  const [newCode, setNewCode] = useState('');
+  const [note, setNote] = useState('');
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [version, setVersion] = useState<number | undefined>(undefined);
   const [m, setM] = useState<ModuleDetail | null>(null);
   const [img, setImg] = useState<string | null>(null);
@@ -31,6 +39,41 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
     api<ModuleDetail>(`/modules/${id}${version ? `?version=${version}` : ''}`).then(setM).catch(fail);
   }, [id, version, fail]);
   useEffect(load, [load]);
+
+  // Para comparar un borrador con la versión de la que se duplicó.
+  const source = m?.source;
+  useEffect(() => {
+    setSrc(null);
+    if (source) api<ModuleDetail>(`/modules/${source.moduleId}?version=${source.versionNumber}`).then(setSrc).catch(() => setSrc(null));
+  }, [source?.moduleId, source?.versionNumber]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Acciones del flujo de borradores; `done` es el mensaje de éxito. */
+  async function act(path: string, done: string, json: object = {}, after?: (r: ModuleDetail | undefined) => void) {
+    setBusy(path);
+    setMsg(null);
+    try {
+      const r = await api<ModuleDetail | undefined>(`/modules/${id}/${path}`, { method: 'POST', json });
+      if (after) after(r);
+      else load();
+      setMsg({ kind: 'success', text: done });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function duplicate() {
+    setBusy('duplicate');
+    setMsg(null);
+    try {
+      const r = await api<ModuleDetail>(`/modules/${id}/duplicate`, { method: 'POST', json: {} });
+      router.push(`/app/modulos/${r.id}/borrador`);
+    } catch (e) {
+      fail(e);
+      setBusy(null);
+    }
+  }
 
   const imageId = m?.files.find((x) => x.fileType === 'IMAGE')?.id;
   useEffect(() => {
@@ -76,6 +119,9 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
 
   if (!m) return msg ? <Alert>{msg.text}</Alert> : <Card className="p-6 text-sm text-slate-500">{d.common.loading}</Card>;
   const editable = manage && m.publicationStatus === 'PUBLISHED' && m.isCurrentVersion;
+  const official = m.publicationStatus === 'PUBLISHED' || m.publicationStatus === 'ARCHIVED';
+  const mine = m.createdBy.id === me.user.id;
+  const changes = src ? diff(src, m, { name: d.catalog.name, seats: t.seats, dims: d.catalog.dims }) : [];
   const btn = 'inline-flex items-center rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium hover:bg-slate-50';
 
   return (
@@ -84,19 +130,50 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold">
-            {m.name} {m.publicationStatus === 'ARCHIVED' && <Badge>{t.statuses.ARCHIVED}</Badge>}
+            {m.name} {m.publicationStatus !== 'PUBLISHED' && <Badge tone={official ? 'slate' : 'amber'}>{t.statuses[m.publicationStatus]}</Badge>}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            <span className="font-mono">{m.moduleCode}</span> · {t.version} {m.versionNumber}
+            {official ? (
+              <>
+                <span className="font-mono">{m.moduleCode}</span> · {t.version} {m.versionNumber}
+              </>
+            ) : (
+              <>
+                {t.draft}
+                {m.source && (
+                  <>
+                    {' · '}
+                    <Link href={`/app/modulos/${m.source.moduleId}`} className="text-brand-700 hover:underline">{f(t.draftOf, { code: m.source.moduleCode ?? '—', n: m.source.versionNumber })}</Link>
+                  </>
+                )}
+                {' · '}{t.author}: {m.createdBy.fullName}
+              </>
+            )}
             {m.version.versionLabel ? ` (${m.version.versionLabel})` : ''}
             {m.family ? ` · ${m.family.name}` : ''}
           </p>
         </div>
-        {manage && (
+        {design && official && m.publicationStatus === 'PUBLISHED' && m.isCurrentVersion && (
+          <Button variant="secondary" busy={busy === 'duplicate'} onClick={duplicate} title={t.duplicateHelp}>{t.duplicate}</Button>
+        )}
+        {!official && mine && m.publicationStatus === 'PRIVATE' && (
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/app/modulos/${m.id}/borrador`} className={btn}>{t.editDraft}</Link>
+            <Button busy={busy === 'submit'} onClick={() => act('submit', t.submitted)}>{t.submit}</Button>
+            <Button
+              variant="danger"
+              busy={busy === 'discard'}
+              onClick={() => (confirmDiscard ? act('discard', t.discarded, {}, () => router.push('/app/modulos')) : setConfirmDiscard(true))}
+            >
+              {t.discard}
+            </Button>
+          </div>
+        )}
+        {manage && official && (
           <div className="flex flex-wrap gap-2">
             {editable && <Link href={`/app/modulos/${m.id}/editar`} className={btn}>{t.editInfo}</Link>}
             {editable && <Link href={`/app/modulos/${m.id}/nueva-version`} className={btn}>{t.newVersion}</Link>}
-            {m.isCurrentVersion && (
+            {m.isCurrentVersion && official && (
               <Button variant={m.publicationStatus === 'PUBLISHED' ? 'danger' : 'secondary'} onClick={toggle}>
                 {m.publicationStatus === 'PUBLISHED' ? d.catalog.archive : d.catalog.restore}
               </Button>
@@ -110,8 +187,91 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
           <button className="font-medium underline" onClick={() => setVersion(undefined)}>{t.seeCurrent}</button>
         </Alert>
       )}
-      {!manage && <Alert kind="info">{t.readOnly}</Alert>}
+      {!manage && official && <Alert kind="info">{t.readOnly}</Alert>}
+      {m.publicationStatus === 'PRIVATE' && m.reviewNote && (
+        <Alert>
+          {t.rejectedBanner} <strong>{m.reviewNote}</strong>
+        </Alert>
+      )}
+      {m.publicationStatus === 'PRIVATE' && <Alert kind="info">{t.privateBanner}</Alert>}
+      {m.publicationStatus === 'PENDING' && <Alert kind="info">{mine ? t.pendingBannerOwner : f(t.pendingBannerAdmin, { name: m.createdBy.fullName })}</Alert>}
+      {m.publicationStatus === 'MERGED' && <Alert kind="info">{t.mergedBanner}</Alert>}
+      {confirmDiscard && m.publicationStatus === 'PRIVATE' && <Alert>{t.confirmDiscard}</Alert>}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+
+      {src && m.source && !official && (
+        <Card className="p-5">
+          <h3 className="font-semibold">{f(t.changesTitle, { code: m.source.moduleCode ?? '—', n: m.source.versionNumber })}</h3>
+          {changes.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">{t.noChanges}</p>
+          ) : (
+            <ul className="mt-2 space-y-1 text-sm">
+              {changes.map((c, i) => (
+                <li key={i} className="flex gap-2">
+                  <Badge tone={c.kind === 'added' ? 'green' : c.kind === 'removed' ? 'red' : 'amber'}>
+                    {c.kind === 'added' ? t.changeAdded : c.kind === 'removed' ? t.changeRemoved : '≠'}
+                  </Badge>
+                  <span>
+                    {c.label}
+                    {c.from !== undefined && `: ${c.kind === 'qty' ? f(t.changeQty, { from: c.from, to: c.to ?? '' }) : `${c.from} → ${c.to}`}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {manage && m.publicationStatus === 'PENDING' && (
+        <Card className="space-y-4 p-5">
+          <h3 className="font-semibold">{t.reviewTitle}</h3>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-slate-700">{t.approveAs}</legend>
+            {m.source && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="radio" name="approveAs" className="mt-1" checked={approveAs === 'NEW_VERSION'} onChange={() => setApproveAs('NEW_VERSION')} />
+                <span>
+                  <span className="font-medium">{f(t.approveNewVersion, { code: m.source.moduleCode ?? '—' })}</span>
+                  <span className="block text-slate-600">{f(t.approveNewVersionHelp, { code: m.source.moduleCode ?? '—' })}</span>
+                </span>
+              </label>
+            )}
+            <label className="flex items-start gap-2 text-sm">
+              <input type="radio" name="approveAs" className="mt-1" checked={approveAs === 'NEW_MODULE' || !m.source} onChange={() => setApproveAs('NEW_MODULE')} />
+              <span>
+                <span className="font-medium">{t.approveNewModule}</span>
+                <span className="block text-slate-600">{t.approveNewModuleHelp}</span>
+              </span>
+            </label>
+          </fieldset>
+          {(approveAs === 'NEW_MODULE' || !m.source) && (
+            <div className="max-w-xs">
+              <Field label={t.code} hint={t.autoCodeHint}>
+                {(fid, desc) => <Input id={fid} aria-describedby={desc} maxLength={40} value={newCode} onChange={(e) => setNewCode(e.target.value)} />}
+              </Field>
+            </div>
+          )}
+          <Button
+            busy={busy === 'approve'}
+            onClick={() =>
+              act('approve', approveAs === 'NEW_MODULE' || !m.source ? t.approvedNew : t.approvedVersion, approveAs === 'NEW_MODULE' || !m.source ? { as: 'NEW_MODULE', moduleCode: newCode } : { as: 'NEW_VERSION' }, (r) => {
+                if (r && r.id !== id) router.push(`/app/modulos/${r.id}`);
+                else if (r) setM(r);
+              })
+            }
+          >
+            {t.approve}
+          </Button>
+          <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
+            <div className="min-w-72 flex-1">
+              <Field label={t.rejectNote}>
+                {(fid) => <Input id={fid} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
+              </Field>
+            </div>
+            <Button variant="danger" disabled={!note.trim()} busy={busy === 'reject'} onClick={() => act('reject', t.rejected, { note }, () => router.push('/app/modulos'))}>{t.reject}</Button>
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
         <Card className="overflow-hidden">
@@ -203,7 +363,7 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
         );
       })}
 
-      <Card className="p-5">
+      {official && <Card className="p-5">
         <h3 className="font-semibold">{t.versions}</h3>
         <ul className="mt-2 divide-y divide-slate-100 text-sm">
           {m.versions.map((v, i) => (
@@ -220,7 +380,28 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
             </li>
           ))}
         </ul>
-      </Card>
+      </Card>}
     </div>
   );
+}
+
+type Change = { kind: 'added' | 'removed' | 'qty' | 'field'; label: string; from?: string; to?: string };
+
+/** Lista lo que cambió el borrador respecto a la versión oficial de origen (solo muestra; no calcula nada). */
+function diff(a: ModuleDetail, b: ModuleDetail, labels: { name: string; seats: string; dims: Record<'lengthMm' | 'widthMm' | 'heightMm', string> }): Change[] {
+  const out: Change[] = [];
+  const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
+  if (a.name !== b.name) out.push({ kind: 'field', label: labels.name, from: a.name, to: b.name });
+  for (const k of ['lengthMm', 'widthMm', 'heightMm'] as const) {
+    if ((a.dimensions[k] ?? null) !== (b.dimensions[k] ?? null)) out.push({ kind: 'field', label: `${labels.dims[k]} (mm)`, from: show(a.dimensions[k]), to: show(b.dimensions[k]) });
+  }
+  if (a.seatCount !== b.seatCount) out.push({ kind: 'field', label: labels.seats, from: show(a.seatCount), to: show(b.seatCount) });
+  const name = (l: ModuleDetail['components'][number]) => `${l.component.modularCode} · ${l.component.name}`;
+  for (const l of b.components) {
+    const o = a.components.find((x) => x.component.id === l.component.id);
+    if (!o) out.push({ kind: 'added', label: `${name(l)} × ${l.quantity}` });
+    else if (o.quantity !== l.quantity) out.push({ kind: 'qty', label: name(l), from: String(o.quantity), to: String(l.quantity) });
+  }
+  for (const o of a.components) if (!b.components.some((x) => x.component.id === o.component.id)) out.push({ kind: 'removed', label: `${name(o)} × ${o.quantity}` });
+  return out;
 }

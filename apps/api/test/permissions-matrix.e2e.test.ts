@@ -13,7 +13,7 @@ type Role = 'A' | 'V' | 'D' | 'S';
 const X = '00000000-0000-4000-8000-000000000001';
 const Y = '00000000-0000-4000-8000-000000000002';
 
-const ROUTES: Array<[method: 'get' | 'post' | 'patch', path: string, allowed: Role[]]> = [
+const ROUTES: Array<[method: 'get' | 'post' | 'patch' | 'put', path: string, allowed: Role[]]> = [
   // Materiales y categorías: todos consultan salvo la asesora; solo el administrador modifica.
   ['get', '/api/catalog/materials', ['A', 'V', 'D']],
   ['post', '/api/catalog/materials', ['A']],
@@ -67,6 +67,13 @@ const ROUTES: Array<[method: 'get' | 'post' | 'patch', path: string, allowed: Ro
   ['post', `/api/modules/${X}/archive`, ['A']],
   ['post', `/api/modules/${X}/restore`, ['A']],
   ['post', `/api/modules/${X}/files`, ['A']],
+  // Borradores (Fase 3, Parte 2): el diseñador duplica y propone; solo el administrador aprueba o rechaza.
+  ['post', `/api/modules/${X}/duplicate`, ['A', 'D']],
+  ['put', `/api/modules/${X}/draft`, ['A', 'D']],
+  ['post', `/api/modules/${X}/submit`, ['A', 'D']],
+  ['post', `/api/modules/${X}/discard`, ['A', 'D']],
+  ['post', `/api/modules/${X}/approve`, ['A']],
+  ['post', `/api/modules/${X}/reject`, ['A']],
 ];
 
 let app: NestExpressApplication;

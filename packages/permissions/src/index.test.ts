@@ -43,6 +43,7 @@ describe('matriz de permisos', () => {
     for (const role of ROLE_CODES) {
       expect(roleHasPermission(role, 'modules.manage')).toBe(role === 'ADMIN');
       expect(roleHasPermission(role, 'modules.read')).toBe(role !== 'SALES_ADVISOR');
+      expect(roleHasPermission(role, 'modules.design')).toBe(role === 'ADMIN' || role === 'DESIGNER');
     }
   });
 

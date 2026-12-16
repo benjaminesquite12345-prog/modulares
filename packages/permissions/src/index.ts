@@ -35,6 +35,7 @@ export const PERMISSIONS = {
   // Fase 3 — Módulos y configuraciones
   MODULES_READ: 'modules.read',
   MODULES_MANAGE: 'modules.manage',
+  MODULES_DESIGN: 'modules.design',
 } as const;
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as PermissionCode[];
@@ -54,7 +55,8 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
   'catalog.propose': 'Proponer categorías y solicitar componentes faltantes',
   'catalog.compatibility.manage': 'Indicar con qué familias de mobiliario es compatible cada componente',
   'modules.read': 'Consultar módulos y su desglose de componentes',
-  'modules.manage': 'Crear, versionar y archivar los módulos oficiales',
+  'modules.manage': 'Crear, versionar y archivar los módulos oficiales; aprobar borradores',
+  'modules.design': 'Duplicar módulos, ajustarlos en privado y enviarlos a aprobación',
 };
 
 /**
@@ -71,7 +73,7 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   ADMIN: ALL_PERMISSIONS,
   SUPERVISOR: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read', 'modules.read'],
-  DESIGNER: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read', 'catalog.propose', 'catalog.compatibility.manage', 'modules.read'],
+  DESIGNER: ['company.settings.read', 'files.upload', 'files.read', 'catalog.read', 'catalog.propose', 'catalog.compatibility.manage', 'modules.read', 'modules.design'],
   SALES_ADVISOR: ['company.settings.read', 'files.upload', 'files.read'],
 };
 
