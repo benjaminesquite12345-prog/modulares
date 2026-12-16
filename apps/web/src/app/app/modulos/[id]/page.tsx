@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MODULE_FILE_MIME, MODULE_FILE_TYPES, type ModuleDetail, type ModuleFileType } from '@modulares/contracts';
 import { Alert, Badge, Button, Card, Field, Input } from '@/components/ui';
+import { Model3DSection } from '@/components/model-viewer';
 import { useSession } from '@/components/session';
 import { api, ApiError } from '@/lib/api';
 import { formatDimensions } from '@/lib/catalog';
@@ -322,6 +323,10 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
         </table>
       </Card>
 
+      <Card className="p-5">
+        <Model3DSection files={m.files} title={m.name} urlFor={(linkId) => api<{ url: string }>(`/modules/${id}/files/${linkId}/url`).then((r) => r.url)} />
+      </Card>
+
       {MODULE_FILE_TYPES.map((type) => {
         const list = m.files.filter((x) => x.fileType === type);
         return (
@@ -338,7 +343,7 @@ export default function ModuleSheet({ params }: { params: Promise<{ id: string }
                       inputs.current[type] = el;
                     }}
                     type="file"
-                    accept={[...MODULE_FILE_MIME[type], ...(type === 'MODEL_3D' ? ['.skp'] : [])].join(',')}
+                    accept={[...MODULE_FILE_MIME[type], ...(type === 'MODEL_3D' ? ['.skp', '.glb'] : [])].join(',')}
                     className="sr-only"
                     aria-label={`${d.catalog.upload}: ${t.files[type]}`}
                     onChange={(e) => e.target.files?.[0] && upload(type, e.target.files[0])}

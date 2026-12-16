@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api } from '@/lib/api';
 import { navForRole } from '@modulares/permissions';
 import { useI18n } from '@/i18n';
 import { Logo } from './auth-shell';
@@ -16,6 +17,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { d, f } = useI18n();
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    const load = () => api<{ unread: number }>('/notifications').then((r) => setUnread(r.unread)).catch(() => undefined);
+    load();
+    window.addEventListener('modulares-notifications', load);
+    return () => window.removeEventListener('modulares-notifications', load);
+  }, [path]);
   const items = navForRole(me.membership.role);
   const label = (k: string) => (d.nav as Record<string, string>)[k] ?? k;
 
@@ -69,6 +77,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="font-medium">{me.membership.companyName}</span>
           </div>
           <div className="flex items-center gap-3">
+            <Link
+              href="/app/avisos"
+              aria-label={`${d.notifications.title}${unread ? ` (${unread})` : ''}`}
+              className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0" /></svg>
+              {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">{unread}</span>}
+            </Link>
             <LanguageSwitch />
             <div className="hidden text-right text-sm sm:block">
               <div className="font-medium leading-tight">{me.user.fullName}</div>

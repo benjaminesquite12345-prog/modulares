@@ -29,6 +29,9 @@ import { FamiliesController } from './catalog/families.controller';
 import { FamiliesService } from './catalog/families.service';
 import { RequestsService } from './catalog/requests.service';
 import { ModulesController } from './modules/modules.controller';
+import { ConfigurationsController } from './configurations/configurations.controller';
+import { ConfigurationsService } from './configurations/configurations.service';
+import { NotificationsController } from './notifications/notifications.controller';
 import { ModulesService } from './modules/modules.service';
 
 function storageFor(cfg: AppConfig, db: Db) {
@@ -58,7 +61,7 @@ export function buildAppModule(cfg: AppConfig) {
         skipIf: () => cfg.THROTTLE_DISABLED || (cfg.NODE_ENV === 'test' && process.env.TEST_THROTTLE !== 'on'),
       }),
     ],
-    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController, CatalogController, ComponentsController, FamiliesController, ModulesController],
+    controllers: [HealthController, AuthController, MembershipsController, AuditController, CompanyController, FilesController, CatalogController, ComponentsController, FamiliesController, ModulesController, ConfigurationsController, NotificationsController],
     providers: [
       AuditService,
       MailService,
@@ -71,6 +74,7 @@ export function buildAppModule(cfg: AppConfig) {
       FamiliesService,
       RequestsService,
       ModulesService,
+      ConfigurationsService,
       { provide: STORAGE, inject: [DB], useFactory: (db: Db) => storageFor(cfg, db) },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: AuthGuard },

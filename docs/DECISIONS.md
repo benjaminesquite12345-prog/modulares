@@ -10,3 +10,6 @@
 | D-6 | 2026-11-28 | La Fase 1 se entrega en partes pequeñas, con revisión del propietario entre partes | Benjamin Soto | Cada parte se presenta y espera visto bueno |
 | D-7 | 2026-11-28 | Moneda inicial GTQ; GTQ o USD para suscripciones (Documento 01 §8, §18) | Documento 01 | `default_currency = 'GTQ'` |
 | D-8 | 2026-11-28 | Aplicación en español e inglés (Documento 01 §22) | Documento 01 | Internacionalización desde la Fase 1 |
+| D-9 | 2026-12-16 | Las configuraciones usan los permisos de módulos (`modules.read`, `modules.manage`, `modules.design`): es una sola sección del Documento 04 §6 | Implementación (Fase 3) | Sin permisos nuevos; mismo acceso por rol |
+| D-10 | 2026-12-16 | Las configuraciones de prueba se guardan como configuraciones con estado `TEST` y `expires_at` (en lugar de la tabla aparte `test_configurations` del Documento 03), con el origen en `source_version_id` | Implementación (Fase 3) | Un solo flujo de edición; la regla especial de publicación queda solo en `publishTest` |
+| D-11 | 2026-12-15 | Vista 3D a partir de SketchUp: conversión automática (opción elegida por Benjamin). Mientras no se apruebe un servicio de pago, se usa la exportación GLB de SketchUp | Benjamin Soto | Visor GLB listo; comparación de servicios en `docs/conversion-3d.md` |

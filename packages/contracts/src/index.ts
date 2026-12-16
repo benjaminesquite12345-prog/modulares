@@ -93,10 +93,10 @@ export const auditQuerySchema = z.object({
 export const FILE_LIMITS = {
   maxBytes: 20 * 1024 * 1024,
   /** Los modelos de SketchUp suelen pesar más: hasta 50 MB (límite por archivo del almacenamiento gratuito). */
-  maxBytesByMime: { 'application/vnd.sketchup.skp': 50 * 1024 * 1024 } as Readonly<Record<string, number>>,
+  maxBytesByMime: { 'application/vnd.sketchup.skp': 50 * 1024 * 1024, 'model/gltf-binary': 50 * 1024 * 1024 } as Readonly<Record<string, number>>,
   /** Tope absoluto de una subida (el mayor de los anteriores). */
   uploadMaxBytes: 50 * 1024 * 1024,
-  allowedMime: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'application/vnd.sketchup.skp'] as readonly string[],
+  allowedMime: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'application/vnd.sketchup.skp', 'model/gltf-binary'] as readonly string[],
 };
 
 export interface MeResponse {
@@ -251,7 +251,7 @@ export type ComponentFileType = (typeof COMPONENT_FILE_TYPES)[number];
 export const COMPONENT_FILE_MIME: Record<ComponentFileType, readonly string[]> = {
   PHOTO: ['image/png', 'image/jpeg', 'image/webp'],
   DRAWING: ['application/pdf', 'image/png', 'image/jpeg'],
-  MODEL_3D: ['application/vnd.sketchup.skp'],
+  MODEL_3D: ['application/vnd.sketchup.skp', 'model/gltf-binary'],
 };
 
 export const componentFileLinkSchema = z.object({
@@ -396,7 +396,8 @@ export type ModuleFileType = (typeof MODULE_FILE_TYPES)[number];
 export const MODULE_FILE_MIME: Record<ModuleFileType, readonly string[]> = {
   IMAGE: ['image/png', 'image/jpeg', 'image/webp'],
   DRAWING: ['application/pdf', 'image/png', 'image/jpeg'],
-  MODEL_3D: ['application/vnd.sketchup.skp'],
+  /** SketchUp (original) y GLB (vista 3D en el navegador, Fase 3 Parte 4). */
+  MODEL_3D: ['application/vnd.sketchup.skp', 'model/gltf-binary'],
 };
 
 /** Cantidad escrita por el administrador: positiva, hasta 3 decimales. */
@@ -467,6 +468,8 @@ export type ModuleApproveInput = z.infer<typeof moduleApproveSchema>;
 
 export interface ModuleSummary {
   id: string;
+  /** Versión mostrada (la vigente en listas). */
+  versionId: string;
   /** Nulo en borradores. */
   moduleCode: string | null;
   name: string;
@@ -511,4 +514,141 @@ export interface ModuleDetail extends ModuleSummary {
   /** Módulo oficial y versión de los que se duplicó este borrador. */
   source: { moduleId: string; moduleCode: string | null; name: string; versionNumber: number } | null;
   reviewNote: string | null;
+}
+
+/* ───────────── Fase 3 — Configuraciones completas ───────────── */
+
+/** Distribuciones iniciales permitidas (Documento 04 §6): enfrentadas e isla. Sin L, U ni lineales. */
+export const ARRANGEMENT_TYPES = ['FACING', 'ISLAND'] as const;
+export type ArrangementType = (typeof ARRANGEMENT_TYPES)[number];
+export const TEST_CONFIGURATION_DAYS = 30;
+
+export const configurationVersionInputSchema = z.object({
+  dimensions: dimensionsSchema.default({}),
+  seatCount: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(1000).optional()).transform((v) => v ?? null),
+  versionLabel: z.string().trim().max(40).optional().nullable().transform((v) => (v ? v : null)),
+  changeNote: z.string().trim().max(500).optional().nullable().transform((v) => (v ? v : null)),
+  /** Versiones concretas (aprobadas) de módulos y cuántas veces se usan. */
+  modules: z
+    .array(z.object({ moduleVersionId: z.uuid(), quantity: z.coerce.number().int().min(1).max(1000) }))
+    .min(1)
+    .max(100)
+    .refine((a) => new Set(a.map((l) => l.moduleVersionId)).size === a.length, 'duplicated'),
+  /** Componentes directos que no pertenecen a un módulo. */
+  components: z
+    .array(z.object({ componentId: z.uuid(), quantity }))
+    .max(200)
+    .default([])
+    .refine((a) => new Set(a.map((l) => l.componentId)).size === a.length, 'duplicated'),
+});
+export type ConfigurationVersionInput = z.infer<typeof configurationVersionInputSchema>;
+
+export const configurationInfoSchema = z.object({
+  /** Vacío = se genera CONF-0001, CONF-0002… */
+  configurationCode: optionalCode(40),
+  name: z.string().trim().min(2).max(200),
+  familyId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  arrangementType: z.enum(ARRANGEMENT_TYPES),
+  description: optionalText,
+});
+export type ConfigurationInfo = z.infer<typeof configurationInfoSchema>;
+
+export const configurationCreateSchema = configurationInfoSchema.extend({ version: configurationVersionInputSchema });
+export type ConfigurationCreateInput = z.infer<typeof configurationCreateSchema>;
+
+/** Borrador privado o prueba del diseñador (sin código). */
+export const configurationDraftSchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  familyId: z.uuid().nullable().optional().transform((v) => v ?? null),
+  arrangementType: z.enum(ARRANGEMENT_TYPES),
+  description: optionalText,
+  version: configurationVersionInputSchema,
+});
+export type ConfigurationDraftInput = z.infer<typeof configurationDraftSchema>;
+
+export const configurationNewDraftSchema = configurationDraftSchema.extend({ kind: z.enum(['PRIVATE', 'TEST']) });
+export type ConfigurationNewDraftInput = z.infer<typeof configurationNewDraftSchema>;
+
+export const configurationDuplicateSchema = z.object({ kind: z.enum(['PRIVATE', 'TEST']) });
+
+export const configurationApproveSchema = z.discriminatedUnion('as', [
+  z.object({ as: z.literal('NEW_CONFIGURATION'), configurationCode: optionalCode(40) }),
+  z.object({ as: z.literal('NEW_VERSION') }),
+]);
+export type ConfigurationApproveInput = z.infer<typeof configurationApproveSchema>;
+
+export const configurationListQuerySchema = z.object({
+  /** MINE: mis borradores; TESTS: mis pruebas; PENDING: enviados a aprobación. */
+  status: z.enum(['PUBLISHED', 'ARCHIVED', 'ALL', 'MINE', 'TESTS', 'PENDING']).default('PUBLISHED'),
+  q: z.string().trim().max(100).optional(),
+  familyId: z.uuid().optional(),
+  arrangementType: z.enum(ARRANGEMENT_TYPES).optional(),
+});
+
+export type ConfigurationStatus = 'PUBLISHED' | 'ARCHIVED' | 'PRIVATE' | 'PENDING' | 'MERGED' | 'DISCARDED' | 'TEST';
+
+export interface ConfigurationSummary {
+  id: string;
+  configurationCode: string | null;
+  name: string;
+  family: { id: string; code: string; name: string } | null;
+  arrangementType: ArrangementType;
+  publicationStatus: ConfigurationStatus;
+  versionNumber: number;
+  dimensions: Dimensions;
+  seatCount: number | null;
+  /** Total de módulos (suma de cantidades). */
+  moduleCount: number;
+  thumbnailUrl: string | null;
+  price: null;
+  createdBy: { id: string; fullName: string };
+  /** Solo pruebas. */
+  expiresAt: string | null;
+  expired: boolean;
+  publishedFromTest: boolean;
+}
+
+export interface ConfigurationModuleLine {
+  module: { id: string; moduleCode: string | null; name: string; publicationStatus: ModuleStatus };
+  moduleVersionId: string;
+  versionNumber: number;
+  /** Si existe una versión aprobada más reciente del módulo. */
+  newerVersion: number | null;
+  dimensions: Dimensions;
+  seatCount: number | null;
+  quantity: number;
+}
+
+export interface ConfigurationBomTotal {
+  component: ModuleBomLine['component'];
+  /** Cantidad total = Σ (cantidad en el módulo × módulos) + componentes directos. Solo suma lo registrado. */
+  quantity: number;
+  fromModules: number;
+  direct: number;
+  isAccessory: boolean;
+}
+
+export interface ConfigurationDetail extends ConfigurationSummary {
+  description: string | null;
+  version: ModuleVersionInfo;
+  isCurrentVersion: boolean;
+  modules: ConfigurationModuleLine[];
+  components: Array<{ component: ModuleBomLine['component']; quantity: number }>;
+  bom: ConfigurationBomTotal[];
+  materials: Array<{ code: string; name: string }>;
+  files: Array<{ id: string; fileType: ModuleFileType; originalName: string; mimeType: string; sizeBytes: number }>;
+  versions: ModuleVersionInfo[];
+  source: { configurationId: string; configurationCode: string | null; name: string; versionNumber: number } | null;
+  reviewNote: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  notificationType: string;
+  title: string;
+  body: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  readAt: string | null;
+  createdAt: string;
 }

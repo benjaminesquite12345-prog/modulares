@@ -43,3 +43,20 @@ Relaciona cada requisito de la Fase 1 (Documento 01 y Documento 04) con el códi
 | Favoritos: una lista personal por usuario | `0011_fase2_favoritos_seguridad.sql`, `components.service.ts` | db: «cada persona solo ve su propia lista»; api: «cada persona tiene su propia lista»; e2e: favoritos |
 | Comparación de hasta cuatro componentes | `components.service.ts` (`compare`), `biblioteca/comparar` | api: «compara de 2 a 4»; e2e: «compara dos componentes lado a lado» |
 | Todo cambio en la auditoría | `audit/`, servicios del catálogo | api: auditorías de materiales, familias, compatibilidades y componentes |
+
+# Trazabilidad — Fase 3
+
+| Requisito (Documento 04 §6, §8; Documento 03 §5) | Dónde está | Prueba |
+|---|---|---|
+| Módulos prearmados guardados, reutilizados y duplicados | `modules/modules.service.ts` | api: módulos (5), borradores (3); e2e: fase3-modulos, fase3-parte2-borradores |
+| La aprobación crea versión nueva; las anteriores permanecen | `0013`, `0017` (disparador de inmutabilidad) | db: «el contenido de una versión aprobada no cambia»; api: «aprobar como versión nueva…»; e2e: versión 3 de MOD-0001 |
+| El diseñador modifica y guarda privado o envía a aprobación | `modules.service.ts`, `configurations.service.ts` (`saveDraft`, `submit`) | api: borradores de módulos y configuraciones; e2e: «el diseñador duplica MOD-0001…» |
+| Solo distribuciones enfrentadas e isla | `contracts` (`ARRANGEMENT_TYPES`), `0017` (CHECK) | db: «solo enfrentadas o isla»; api: rechaza `L`; e2e: opciones del selector |
+| Configuraciones completas con flujo privado y aprobación | `configurations.service.ts` | api: «borrador privado: duplicar, ajustar, enviar y aprobar» |
+| Configuraciones de prueba vencen a los 30 días | `configurations.service.ts` (`draftValues`, `notExpired`), `0017` | api: «prueba: vence a los 30 días…», «una prueba vencida no se edita ni se publica» |
+| Regla especial: el diseñador publica una prueba con aviso al administrador | `configurations.service.ts` (`publishTest`), `notifications` | api: aviso al administrador; db: «un aviso solo lo lee su destinatario»; e2e: «el diseñador prueba una variante y la publica» |
+| Comparar hasta cuatro configuraciones | `GET /configurations/compare`, `configuraciones/comparar` | api: «comparador: de 2 a 4»; e2e: «el supervisor compara tres configuraciones» |
+| Códigos únicos, correlativos y editables por el administrador | `nextCode` (MOD-/CONF-), índices únicos | api: «código correlativo», `CODE_TAKEN` |
+| Ficha: imagen, nombre, medidas, puestos y precio; detalle con componentes, materiales y 3D | fichas de módulo y configuración, `model-viewer.tsx` | e2e: ficha con desglose y vista 3D (GLB) |
+| Asesora de ventas sin desglose técnico | permisos `modules.*`, `files.service.ts` | api: matriz de permisos (33 rutas); e2e: «la asesora de ventas no ve configuraciones» |
+| Todo cambio en la auditoría | `module.*`, `configuration.*` | api: auditoría de borradores |

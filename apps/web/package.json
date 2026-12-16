@@ -15,7 +15,8 @@
     "@modulares/permissions": "workspace:*",
     "next": "^16.4.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "three": "^0.181.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",
@@ -24,6 +25,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.187.0",
     "pg": "^8.23.1",
     "tailwindcss": "^4.3.0",
     "typescript": "^5.9.0",

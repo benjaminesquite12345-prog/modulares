@@ -1,5 +1,15 @@
 # Changelog
 
+## Fase 3 — Partes 3, 4 y 5: configuraciones, comparador, vista 3D y cierre (16/12/2026)
+
+- Configuraciones completas (`CONF-0001`): módulos (versiones aprobadas) y componentes sueltos, distribución enfrentada o isla, medidas, puestos y desglose total (solo suma lo registrado).
+- Borradores de configuración con aprobación (versión nueva o configuración nueva) y configuraciones de prueba que vencen a los 30 días; el diseñador puede publicar una prueba y el administrador recibe un aviso (regla especial, solo para pruebas).
+- Avisos en la aplicación: tabla `notifications`, campana con contador y página `/app/avisos`.
+- Comparador de 2 a 4 configuraciones.
+- Vista 3D de archivos GLB en módulos y configuraciones (three.js). Los modelos 3D aceptan `.glb` además de `.skp`. Comparación de servicios de conversión en `docs/conversion-3d.md`.
+- Pestañas «Módulos» y «Configuraciones» en la sección; decisiones D-9 a D-11; preguntas Q-15 y Q-16.
+- Cierre `docs/fases/fase-3.md`: 223 pruebas, todas pasan.
+
 ## Fase 3 — Parte 2: el diseñador duplica y ajusta módulos (16/12/2026)
 
 - Permiso nuevo `modules.design` (diseñador y administrador): duplicar un módulo oficial en un borrador privado, ajustarlo y enviarlo a aprobación (Documento 04 §6).

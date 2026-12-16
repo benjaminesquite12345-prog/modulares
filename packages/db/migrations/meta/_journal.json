@@ -113,6 +113,20 @@
       "when": 1797447374927,
       "tag": "0015_fase3_borradores_seguridad",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797453465965,
+      "tag": "0016_fase3_configuraciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797453505005,
+      "tag": "0017_fase3_configuraciones_seguridad",
+      "breakpoints": true
     }
   ]
 }

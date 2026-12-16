@@ -623,3 +623,129 @@ export const moduleCodeSequences = pgTable(
   },
   (t) => [primaryKey({ columns: [t.companyId, t.prefix] })],
 );
+
+/* ───────────── Fase 3 — Configuraciones completas (Documento 03 §5) ───────────── */
+
+/**
+ * Configuración completa: varios módulos (versiones concretas) y componentes directos.
+ * Distribución (arrangement_type) limitada a FACING (enfrentadas) e ISLAND (isla).
+ * Las configuraciones de prueba (Documento 03 `test_configurations`) se guardan aquí mismo
+ * con publication_status = TEST y `expires_at` (30 días); ver docs/DECISIONS.md D-…
+ */
+export const furnitureConfigurations = pgTable(
+  'furniture_configurations',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    /** Nulo mientras es borrador o prueba: el código oficial se asigna al publicarla. */
+    configurationCode: varchar('configuration_code', { length: 40 }),
+    name: varchar('name', { length: 200 }).notNull(),
+    familyId: uuid('family_id').references(() => furnitureFamilies.id, { onDelete: 'restrict' }),
+    /** FACING | ISLAND */
+    arrangementType: varchar('arrangement_type', { length: 20 }).notNull(),
+    description: text('description'),
+    /** PUBLISHED | ARCHIVED | PRIVATE | PENDING | MERGED | DISCARDED | TEST */
+    publicationStatus: varchar('publication_status', { length: 20 }).notNull().default('PUBLISHED'),
+    sourceVersionId: uuid('source_version_id'),
+    reviewNote: varchar('review_note', { length: 500 }),
+    /** Solo pruebas: vencen a los 30 días de crearse. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    /** Publicada por el diseñador desde una prueba (con aviso al administrador). */
+    publishedFromTest: boolean('published_from_test').notNull().default(false),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    uniqueIndex('furniture_configurations_company_code_uq').on(t.companyId, sql`lower(${t.configurationCode})`),
+    index('furniture_configurations_company_status_idx').on(t.companyId, t.publicationStatus),
+  ],
+);
+
+export const configurationVersions = pgTable(
+  'configuration_versions',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    configurationId: uuid('configuration_id').notNull().references(() => furnitureConfigurations.id, { onDelete: 'restrict' }),
+    versionNumber: integer('version_number').notNull(),
+    versionLabel: varchar('version_label', { length: 40 }),
+    /** Medidas generales en mm: { lengthMm, widthMm, heightMm }. Las escribe una persona. */
+    overallDimensions: jsonb('overall_dimensions').notNull().default(sql`'{}'::jsonb`),
+    seatCount: integer('seat_count'),
+    /** DRAFT | PENDING | APPROVED */
+    status: varchar('status', { length: 20 }).notNull().default('APPROVED'),
+    changeNote: varchar('change_note', { length: 500 }),
+    createdBy: uuid('created_by').notNull(),
+    approvedBy: uuid('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('configuration_versions_number_uq').on(t.configurationId, t.versionNumber)],
+);
+
+export const configurationVersionModules = pgTable(
+  'configuration_version_modules',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    configurationVersionId: uuid('configuration_version_id').notNull().references(() => configurationVersions.id, { onDelete: 'restrict' }),
+    moduleVersionId: uuid('module_version_id').notNull().references(() => moduleVersions.id, { onDelete: 'restrict' }),
+    quantity: integer('quantity').notNull(),
+    /** Posición y orientación: sin uso hasta tener reglas de colocación confirmadas. */
+    positionData: jsonb('position_data'),
+    orientation: varchar('orientation', { length: 20 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [uniqueIndex('configuration_version_modules_uq').on(t.configurationVersionId, t.moduleVersionId)],
+);
+
+export const configurationVersionComponents = pgTable(
+  'configuration_version_components',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    configurationVersionId: uuid('configuration_version_id').notNull().references(() => configurationVersions.id, { onDelete: 'restrict' }),
+    componentId: uuid('component_id').notNull().references(() => components.id, { onDelete: 'restrict' }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    dimensionsOverride: jsonb('dimensions_override'),
+    unitPriceSnapshot: numeric('unit_price_snapshot', { precision: 14, scale: 2 }),
+    currencyCode: varchar('currency_code', { length: 3 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [uniqueIndex('configuration_version_components_uq').on(t.configurationVersionId, t.componentId)],
+);
+
+export const configurationVersionFiles = pgTable(
+  'configuration_version_files',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    configurationVersionId: uuid('configuration_version_id').notNull().references(() => configurationVersions.id, { onDelete: 'restrict' }),
+    fileId: uuid('file_id').notNull().references(() => files.id, { onDelete: 'restrict' }),
+    /** IMAGE | DRAWING | MODEL_3D */
+    fileType: varchar('file_type', { length: 20 }).notNull(),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('configuration_version_files_uq').on(t.configurationVersionId, t.fileId)],
+);
+
+/** Avisos dentro de la aplicación (Documento 03 §9). En la Fase 3 solo el aviso de prueba publicada. */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'restrict' }),
+    recipientId: uuid('recipient_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    notificationType: varchar('notification_type', { length: 60 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull(),
+    body: text('body'),
+    entityType: varchar('entity_type', { length: 60 }),
+    entityId: uuid('entity_id'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notifications_recipient_idx').on(t.recipientId, t.readAt)],
+);

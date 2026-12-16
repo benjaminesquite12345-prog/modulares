@@ -308,3 +308,57 @@ describe('borradores de módulos (Fase 3)', () => {
     await expect(owner.query(`insert into modules (company_id, name, created_by) values ($1,'Sin código',$2)`, [companyA, uid])).rejects.toThrow(/check constraint/);
   });
 });
+
+describe('configuraciones completas (Fase 3)', () => {
+  const uid = '00000000-0000-0000-0000-000000000006';
+
+  it('solo enfrentadas o isla; una prueba siempre vence; solo usa versiones aprobadas de módulos', async () => {
+    const ins = (arr: string, status = 'PUBLISHED', code: string | null = 'CONF-X', exp: string | null = null) =>
+      owner.query(`insert into furniture_configurations (company_id, configuration_code, name, arrangement_type, publication_status, expires_at, created_by) values ($1,$2,'C',$3,$4,$5,$6) returning id`, [companyA, code, arr, status, exp, uid]);
+    await expect(ins('L_SHAPE', 'PUBLISHED', 'CONF-L')).rejects.toThrow(/check constraint/);
+    await expect(ins('ISLAND', 'TEST', null, null)).rejects.toThrow(/check constraint/);
+    await expect(ins('FACING', 'PUBLISHED', null)).rejects.toThrow(/check constraint/);
+    const cfg = (await ins('ISLAND', 'TEST', null, new Date(Date.now() + 86400000).toISOString())).rows[0].id;
+    const cv = (await owner.query(`insert into configuration_versions (company_id, configuration_id, version_number, status, created_by) values ($1,$2,1,'DRAFT',$3) returning id`, [companyA, cfg, uid])).rows[0].id;
+    const m = (await owner.query(`insert into modules (company_id, name, publication_status, created_by) values ($1,'Borrador','PRIVATE',$2) returning id`, [companyA, uid])).rows[0].id;
+    const mv = (await owner.query(`insert into module_versions (company_id, module_id, version_number, status, created_by) values ($1,$2,1,'DRAFT',$3) returning id`, [companyA, m, uid])).rows[0].id;
+    await expect(owner.query(`insert into configuration_version_modules (company_id, configuration_version_id, module_version_id, quantity) values ($1,$2,$3,1)`, [companyA, cv, mv])).rejects.toThrow(/versiones aprobadas/);
+  });
+
+  it('el contenido de una versión aprobada no cambia', async () => {
+    const off = (await owner.query(`insert into modules (company_id, module_code, name, created_by) values ($1,'MOD-CF','Oficial',$2) returning id`, [companyA, uid])).rows[0].id;
+    const mv = (await owner.query(`insert into module_versions (company_id, module_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, off, uid])).rows[0].id;
+    const cfg = (await owner.query(`insert into furniture_configurations (company_id, configuration_code, name, arrangement_type, created_by) values ($1,'CONF-AP','C','FACING',$2) returning id`, [companyA, uid])).rows[0].id;
+    await owner.query('begin');
+    const cv = (await owner.query(`insert into configuration_versions (company_id, configuration_id, version_number, created_by) values ($1,$2,1,$3) returning id`, [companyA, cfg, uid])).rows[0].id;
+    await owner.query(`insert into configuration_version_modules (company_id, configuration_version_id, module_version_id, quantity) values ($1,$2,$3,2)`, [companyA, cv, mv]);
+    await owner.query('commit');
+    await expect(owner.query(`update configuration_version_modules set quantity = 3 where configuration_version_id = $1`, [cv])).rejects.toThrow(/no se modifica/);
+    await expect(owner.query(`delete from configuration_version_modules where configuration_version_id = $1`, [cv])).rejects.toThrow(/no se modifica/);
+    await expect(owner.query(`update configuration_versions set seat_count = 9 where id = $1`, [cv])).rejects.toThrow(/no se modifica/);
+  });
+
+  it('un aviso solo lo lee y lo marca su destinatario', async () => {
+    const mk = async (u: string) => {
+      const id = (await owner.query(`insert into users (full_name, username, email, password_hash) values ('N',$1,$2,'h') returning id`, [u, `${u}@x.com`])).rows[0].id;
+      await owner.query(`insert into company_memberships (company_id, user_id, status) values ($1,$2,'ACTIVE')`, [companyA, id]);
+      return id as string;
+    };
+    const ana = await mk('aviso-ana');
+    const beto = await mk('aviso-beto');
+    await owner.query(`insert into notifications (company_id, recipient_id, notification_type, title) values ($1,$2,'t','Para Ana')`, [companyA, ana]);
+    const as = async <T>(user: string, fn: () => Promise<T>) => {
+      await app.query('begin');
+      try {
+        await app.query(`select set_config('app.company_id', $1, true), set_config('app.user_id', $2, true)`, [companyA, user]);
+        return await fn();
+      } finally {
+        await app.query('rollback');
+      }
+    };
+    expect((await as(ana, () => app.query('select title from notifications'))).rows).toEqual([{ title: 'Para Ana' }]);
+    expect((await as(beto, () => app.query('select title from notifications'))).rows).toEqual([]);
+    expect((await as(beto, () => app.query('update notifications set read_at = now()'))).rowCount).toBe(0);
+    await expect(app.query('delete from notifications')).rejects.toThrow(/permission denied/);
+  });
+});

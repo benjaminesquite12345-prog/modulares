@@ -3,7 +3,7 @@ import path from 'node:path';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { FILE_LIMITS } from '@modulares/contracts';
-import { componentFiles, files, moduleVersionFiles, withTenant, type Db } from '@modulares/db';
+import { componentFiles, configurationVersionFiles, files, moduleVersionFiles, withTenant, type Db } from '@modulares/db';
 import { PERMISSIONS } from '@modulares/permissions';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Errors } from '../common/errors';
@@ -101,7 +101,8 @@ export class FilesService {
     const linked = await withTenant(this.db, { companyId: a.companyId, userId: a.userId }, async (tx) => {
       const inCatalog = canCatalog ? [] : await tx.select({ id: componentFiles.id }).from(componentFiles).where(eq(componentFiles.fileId, fileId)).limit(1);
       const inModules = canModules ? [] : await tx.select({ id: moduleVersionFiles.id }).from(moduleVersionFiles).where(eq(moduleVersionFiles.fileId, fileId)).limit(1);
-      return inCatalog.length + inModules.length;
+      const inConfigs = canModules ? [] : await tx.select({ id: configurationVersionFiles.id }).from(configurationVersionFiles).where(eq(configurationVersionFiles.fileId, fileId)).limit(1);
+      return inCatalog.length + inModules.length + inConfigs.length;
     });
     if (linked) throw Errors.notFound();
   }

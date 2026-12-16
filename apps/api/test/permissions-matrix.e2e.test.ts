@@ -74,6 +74,25 @@ const ROUTES: Array<[method: 'get' | 'post' | 'patch' | 'put', path: string, all
   ['post', `/api/modules/${X}/discard`, ['A', 'D']],
   ['post', `/api/modules/${X}/approve`, ['A']],
   ['post', `/api/modules/${X}/reject`, ['A']],
+  // Configuraciones completas (Fase 3, Partes 3 y 4): mismos permisos que los módulos.
+  ['get', '/api/configurations', ['A', 'V', 'D']],
+  ['get', `/api/configurations/compare?ids=${X},${Y}`, ['A', 'V', 'D']],
+  ['get', `/api/configurations/${X}`, ['A', 'V', 'D']],
+  ['get', `/api/configurations/${X}/files/${Y}/url`, ['A', 'V', 'D']],
+  ['post', '/api/configurations', ['A']],
+  ['patch', `/api/configurations/${X}`, ['A']],
+  ['post', `/api/configurations/${X}/versions`, ['A']],
+  ['post', `/api/configurations/${X}/archive`, ['A']],
+  ['post', `/api/configurations/${X}/restore`, ['A']],
+  ['post', `/api/configurations/${X}/files`, ['A']],
+  ['post', `/api/configurations/${X}/approve`, ['A']],
+  ['post', `/api/configurations/${X}/reject`, ['A']],
+  ['post', '/api/configurations/drafts', ['A', 'D']],
+  ['post', `/api/configurations/${X}/duplicate`, ['A', 'D']],
+  ['put', `/api/configurations/${X}/draft`, ['A', 'D']],
+  ['post', `/api/configurations/${X}/submit`, ['A', 'D']],
+  ['post', `/api/configurations/${X}/discard`, ['A', 'D']],
+  ['post', `/api/configurations/${X}/publish-test`, ['A', 'D']],
 ];
 
 let app: NestExpressApplication;

@@ -154,6 +154,7 @@ export class ModulesService {
       const v = vs.get(r.id)!;
       return {
         id: r.id,
+        versionId: v.id,
         moduleCode: r.moduleCode,
         name: r.name,
         family: fams.find((f) => f.id === r.familyId) ?? null,

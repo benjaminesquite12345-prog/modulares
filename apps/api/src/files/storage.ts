@@ -155,6 +155,8 @@ export function sniffMime(buf: Buffer): string | null {
   if (buf.length >= 5 && buf.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
   // SketchUp: FF FE FF 0E seguido de «SketchUp Model» en UTF-16LE (PRONOM fmt/1264 y siguientes).
   if (buf.length >= SKP_MAGIC.length && buf.subarray(0, SKP_MAGIC.length).equals(SKP_MAGIC)) return 'application/vnd.sketchup.skp';
+  // glTF binario (GLB): «glTF» + versión 2 (especificación Khronos glTF 2.0, cabecera GLB).
+  if (buf.length >= 12 && buf.subarray(0, 4).toString() === 'glTF' && buf.readUInt32LE(4) === 2) return 'model/gltf-binary';
   return null;
 }
 
@@ -164,9 +166,11 @@ export const EXTENSIONS: Record<string, string[]> = {
   'image/webp': ['.webp'],
   'application/pdf': ['.pdf'],
   'application/vnd.sketchup.skp': ['.skp'],
+  'model/gltf-binary': ['.glb'],
 };
 
 /** Tipos que los navegadores no reconocen y envían como genéricos; se identifican por su contenido. */
 export const GENERIC_DECLARED: Record<string, string[]> = {
   'application/vnd.sketchup.skp': ['', 'application/octet-stream', 'application/vnd.sketchup.skp'],
+  'model/gltf-binary': ['', 'application/octet-stream', 'model/gltf-binary'],
 };
